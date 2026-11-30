@@ -105,6 +105,21 @@ const EventoAluno = sequelize.define('EventoAluno', {
     allowNull: false,
     defaultValue: 'pendente',
   },
+  // Pagamento recebido fora do Mercado Pago (dinheiro, maquininha, Pix em outra conta...), lançado
+  // pelo admin. Quando preenchido, o status "pago" é definitivo: nem o webhook nem o "verificar
+  // pagamento" do Mercado Pago podem mais mexer nele.
+  pagamentoExterno: {
+    type: DataTypes.STRING(40),
+    allowNull: true,
+  },
+  pagamentoExternoEm: {
+    type: DataTypes.DATEONLY,
+    allowNull: true,
+  },
+  pagamentoExternoObs: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+  },
   qrcodePix: {
     type: DataTypes.TEXT,
     allowNull: true,

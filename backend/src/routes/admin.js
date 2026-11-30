@@ -200,6 +200,7 @@ router.put('/inscricoes/:id', eventoController.atualizarInscricao);
 router.post('/eventos/:id/notificar-pendentes', eventoController.notificarPendentes);
 router.post('/inscricoes/:id/verificar-pagamento', eventoController.verificarPagamento);
 router.post('/inscricoes/:id/cancelar-pagamento', eventoController.cancelarPagamento);
+router.post('/inscricoes/:id/pagamento-externo', eventoController.registrarPagamentoExterno);
 router.post('/inscricoes/:id/cadastrar-aluno', eventoController.cadastrarComoAluno);
 router.post('/inscricoes/:id/cadastrar-gatame', eventoController.cadastrarNoGatame);
 router.get('/eventos/:id/autorizacoes', autorizacaoController.listar);

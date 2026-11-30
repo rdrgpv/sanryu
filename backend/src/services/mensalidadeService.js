@@ -236,7 +236,13 @@ async function processarPagamentoMercadoPago(paymentId) {
   const inscricao = await EventoAluno.findOne({ where: { mpPaymentId: String(paymentId) } });
 
   // "cancelado" é decisão manual do admin e não pode ser sobrescrito (ver eventoController.verificarPagamento).
-  if (inscricao && inscricao.statusPagamento !== 'cancelado' && inscricao.statusPagamento !== pagamento.statusPagamento) {
+  // Pagamento lançado à mão (recebido por outro sistema) também não volta atrás.
+  if (
+    inscricao &&
+    inscricao.statusPagamento !== 'cancelado' &&
+    !inscricao.pagamentoExterno &&
+    inscricao.statusPagamento !== pagamento.statusPagamento
+  ) {
     await inscricao.update({ statusPagamento: pagamento.statusPagamento });
     return { tipo: 'inscricao', id: inscricao.id, baixada: pagamento.statusPagamento === 'pago' };
   }

@@ -125,7 +125,7 @@ async function verificarPagamento(req, res) {
   // como "cancelled", que mapearStatusPagamento traduz pra "expirado". Sem esse corte aqui, verificar
   // de novo rebaixaria o cancelamento pra "expirado" e a cobrança voltaria a ser reenviada no
   // próximo "notificar pendentes".
-  if (inscricao.statusPagamento === 'cancelado') {
+  if (inscricao.statusPagamento === 'cancelado' || inscricao.pagamentoExterno) {
     return res.json(inscricao);
   }
 
@@ -179,6 +179,54 @@ async function cancelarPagamento(req, res) {
     logErro('Erro ao cancelar pagamento no Mercado Pago:', err);
     res.status(502).json({ error: 'Não foi possível cancelar o pagamento agora. Tente novamente.' });
   }
+}
+
+const FORMAS_PAGAMENTO_EXTERNO = ['dinheiro', 'pix', 'cartao', 'transferencia', 'outro'];
+
+// Dá baixa numa inscrição paga por fora do Mercado Pago (dinheiro no dia, maquininha, Pix direto
+// em outra conta...). Se ainda existe uma cobrança Pix em aberto no Mercado Pago, cancela antes,
+// senão a pessoa poderia pagar duas vezes. Não entra no financeiro (eventos ficam de fora dele).
+async function registrarPagamentoExterno(req, res) {
+  const inscricao = await EventoAluno.findByPk(req.params.id);
+
+  if (!inscricao) {
+    return res.status(404).json({ error: 'Inscrição não encontrada.' });
+  }
+
+  if (inscricao.statusPagamento === 'pago') {
+    return res.status(400).json({ error: 'Esta inscrição já está paga.' });
+  }
+
+  const forma = String(req.body.forma || '').trim();
+  if (!FORMAS_PAGAMENTO_EXTERNO.includes(forma)) {
+    return res.status(400).json({ error: 'Informe a forma de pagamento.' });
+  }
+
+  const data = String(req.body.data || '').trim() || new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+    return res.status(400).json({ error: 'Data do pagamento inválida.' });
+  }
+
+  const observacao = String(req.body.observacao || '').trim().slice(0, 255) || null;
+
+  if (inscricao.mpPaymentId && inscricao.statusPagamento === 'pendente') {
+    try {
+      await mercadoPagoService.cancelarPagamento(inscricao.mpPaymentId);
+    } catch (err) {
+      logErro('Erro ao cancelar o Pix antes de registrar pagamento externo:', err);
+      return res.status(502).json({
+        error: 'Não foi possível cancelar o Pix em aberto no Mercado Pago. Use "Verificar pagamento" (ele pode já ter sido pago) e tente de novo.',
+      });
+    }
+  }
+
+  await inscricao.update({
+    statusPagamento: 'pago',
+    pagamentoExterno: forma,
+    pagamentoExternoEm: data,
+    pagamentoExternoObs: observacao,
+  });
+  res.json(inscricao);
 }
 
 // Permite corrigir dados cadastrais digitados errado na inscrição pública (nome, contato, faixa,
@@ -446,6 +494,7 @@ module.exports = {
   atualizarInscricao,
   verificarPagamento,
   cancelarPagamento,
+  registrarPagamentoExterno,
   cadastrarComoAluno,
   cadastrarNoGatame,
   notificarPendentes,

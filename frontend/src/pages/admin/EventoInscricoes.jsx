@@ -10,6 +10,7 @@ import {
   CFormLabel,
   CFormInput,
   CFormSelect,
+  CFormTextarea,
   CRow,
   CCol,
   CDropdown,
@@ -32,6 +33,7 @@ import {
   cilPencil,
   cilQrCode,
   cilOptions,
+  cilMoney,
 } from '@coreui/icons';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -61,6 +63,15 @@ const COLUNAS_EXPORTACAO = [
 // (fallback quando o MP não está configurado) não passa por essa taxa.
 const TAXA_MERCADO_PAGO = 0.0099;
 
+// Mesmas chaves do backend (eventoController.FORMAS_PAGAMENTO_EXTERNO).
+const FORMAS_PAGAMENTO_EXTERNO = {
+  dinheiro: 'Dinheiro',
+  pix: 'Pix (outra conta)',
+  cartao: 'Cartão / maquininha',
+  transferencia: 'Transferência',
+  outro: 'Outro',
+};
+
 // Datas de nascimento/validade de carteirinha são strings "YYYY-MM-DD" sem horário — evita
 // `new Date(string)`, que interpreta como meia-noite UTC e "volta" um dia em fusos negativos (Brasil).
 function formatarData(valor) {
@@ -87,6 +98,8 @@ export default function EventoInscricoes() {
   const [modalEdicao, setModalEdicao] = useState(null); // { id, nome, email, ... } — campos editáveis
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
   const [modalPix, setModalPix] = useState(null); // inscrição cujo QR Pix está sendo visualizado
+  const [modalPagamento, setModalPagamento] = useState(null); // { inscricao, forma, data, observacao }
+  const [registrandoPagamento, setRegistrandoPagamento] = useState(false);
 
   // "expirado" (pagamento rejeitado/cancelado no Mercado Pago) também entra aqui — o backend gera
   // um Pix novo pra esses antes de notificar, já que o anterior morreu.
@@ -96,7 +109,7 @@ export default function EventoInscricoes() {
   const pagas = inscricoes.filter((inscricao) => inscricao.statusPagamento === 'pago');
   const totalRecebido = pagas.reduce((soma, inscricao) => soma + Number(inscricao.valorCobrado || 0), 0);
   const totalTaxas = pagas
-    .filter((inscricao) => inscricao.mpPaymentId)
+    .filter((inscricao) => inscricao.mpPaymentId && !inscricao.pagamentoExterno)
     .reduce((soma, inscricao) => soma + Number(inscricao.valorCobrado || 0) * TAXA_MERCADO_PAGO, 0);
   const totalLiquido = totalRecebido - totalTaxas;
 
@@ -138,6 +151,31 @@ export default function EventoInscricoes() {
       window.alert(err.response?.data?.error || 'Não foi possível cancelar o pagamento agora.');
     } finally {
       setCancelandoPagamentoId(null);
+    }
+  }
+
+  // Pagamento recebido por outro sistema (dinheiro, maquininha, Pix em outra conta): o backend cancela
+  // o Pix em aberto no Mercado Pago, se houver, e marca como pago.
+  function abrirPagamentoExterno(inscricao) {
+    setModalPagamento({ inscricao, forma: '', data: new Date().toLocaleDateString('en-CA'), observacao: '' });
+  }
+
+  async function salvarPagamentoExterno() {
+    const { inscricao, forma, data, observacao } = modalPagamento;
+    if (!forma) {
+      window.alert('Informe a forma de pagamento.');
+      return;
+    }
+
+    setRegistrandoPagamento(true);
+    try {
+      const res = await api.post(`/admin/inscricoes/${inscricao.id}/pagamento-externo`, { forma, data, observacao });
+      setInscricoes((prev) => prev.map((item) => (item.id === inscricao.id ? res.data : item)));
+      setModalPagamento(null);
+    } catch (err) {
+      window.alert(err.response?.data?.error || 'Não foi possível registrar o pagamento agora.');
+    } finally {
+      setRegistrandoPagamento(false);
     }
   }
 
@@ -416,7 +454,21 @@ export default function EventoInscricoes() {
                 </>
               ),
           },
-          { key: 'statusPagamento', label: 'Pagamento', sortable: true },
+          {
+            key: 'statusPagamento',
+            label: 'Pagamento',
+            sortable: true,
+            render: (i) => (
+              <>
+                {i.statusPagamento}
+                {i.pagamentoExterno && (
+                  <div className="small text-info" title={i.pagamentoExternoObs || undefined}>
+                    {FORMAS_PAGAMENTO_EXTERNO[i.pagamentoExterno] || i.pagamentoExterno} em {formatarData(i.pagamentoExternoEm)}
+                  </div>
+                )}
+              </>
+            ),
+          },
           ...(evento?.tipoEvento?.treinamento
             ? [
                 { key: 'professor', label: 'Sensei', sortable: true, render: (i) => i.professor || '-' },
@@ -459,11 +511,12 @@ export default function EventoInscricoes() {
             key: 'acoes',
             label: 'Ações',
             render: (inscricao) => {
-              const podeVerificar = inscricao.mpPaymentId && inscricao.statusPagamento !== 'cancelado';
+              const podeVerificar = inscricao.mpPaymentId && inscricao.statusPagamento !== 'cancelado' && !inscricao.pagamentoExterno;
               const podeCancelar = inscricao.mpPaymentId && inscricao.statusPagamento === 'pendente';
+              const podeRegistrarPagamento = podeVerDescontos && inscricao.statusPagamento !== 'pago';
               const podeCadastrarAluno = !inscricao.alunoId;
               const podeCadastrarGatame = inscricao.origemDados !== 'gatame' && !inscricao.cadastradoNoGatame;
-              const temAcoesExtras = podeVerificar || podeCancelar || podeCadastrarAluno || podeCadastrarGatame;
+              const temAcoesExtras = podeVerificar || podeCancelar || podeRegistrarPagamento || podeCadastrarAluno || podeCadastrarGatame;
 
               return (
                 <div className="d-flex flex-column gap-1 align-items-start">
@@ -481,6 +534,12 @@ export default function EventoInscricoes() {
                             <CDropdownItem role="button" onClick={() => verificarPagamento(inscricao.id)}>
                               <CIcon icon={cilCheckCircle} className="me-2" />
                               Verificar pagamento
+                            </CDropdownItem>
+                          )}
+                          {podeRegistrarPagamento && (
+                            <CDropdownItem role="button" onClick={() => abrirPagamentoExterno(inscricao)}>
+                              <CIcon icon={cilMoney} className="me-2" />
+                              Registrar pagamento (outro sistema)
                             </CDropdownItem>
                           )}
                           {podeCancelar && (
@@ -638,6 +697,65 @@ export default function EventoInscricoes() {
           </CButton>
           <CButton color="primary" disabled={salvandoEdicao} onClick={salvarEdicao}>
             {salvandoEdicao ? 'Salvando...' : 'Salvar alterações'}
+          </CButton>
+        </CModalFooter>
+      </CModal>
+
+      <CModal visible={!!modalPagamento} onClose={() => setModalPagamento(null)}>
+        <CModalHeader>
+          <CModalTitle>Registrar pagamento</CModalTitle>
+        </CModalHeader>
+        {modalPagamento && (
+          <CModalBody>
+            <p>
+              <strong>{modalPagamento.inscricao.nome || modalPagamento.inscricao.email}</strong>
+              {modalPagamento.inscricao.valorCobrado != null && <> — {formatarMoeda(Number(modalPagamento.inscricao.valorCobrado))}</>}
+            </p>
+            <CRow className="g-3">
+              <CCol md={6}>
+                <CFormLabel>Forma de pagamento</CFormLabel>
+                <CFormSelect
+                  value={modalPagamento.forma}
+                  onChange={(event) => setModalPagamento((prev) => ({ ...prev, forma: event.target.value }))}
+                >
+                  <option value="">Selecione</option>
+                  {Object.entries(FORMAS_PAGAMENTO_EXTERNO).map(([valor, label]) => (
+                    <option key={valor} value={valor}>
+                      {label}
+                    </option>
+                  ))}
+                </CFormSelect>
+              </CCol>
+              <CCol md={6}>
+                <CFormLabel>Data do pagamento</CFormLabel>
+                <CFormInput
+                  type="date"
+                  value={modalPagamento.data}
+                  onChange={(event) => setModalPagamento((prev) => ({ ...prev, data: event.target.value }))}
+                />
+              </CCol>
+              <CCol xs={12}>
+                <CFormLabel>Observação</CFormLabel>
+                <CFormTextarea
+                  rows={2}
+                  maxLength={255}
+                  placeholder="Ex.: pago na recepção, comprovante no WhatsApp"
+                  value={modalPagamento.observacao}
+                  onChange={(event) => setModalPagamento((prev) => ({ ...prev, observacao: event.target.value }))}
+                />
+              </CCol>
+            </CRow>
+            {modalPagamento.inscricao.mpPaymentId && modalPagamento.inscricao.statusPagamento === 'pendente' && (
+              <p className="text-body-secondary small mt-3 mb-0">O Pix em aberto no Mercado Pago será cancelado, para não ser pago duas vezes.</p>
+            )}
+          </CModalBody>
+        )}
+        <CModalFooter>
+          <CButton color="secondary" variant="outline" onClick={() => setModalPagamento(null)}>
+            Cancelar
+          </CButton>
+          <CButton color="success" disabled={registrandoPagamento} onClick={salvarPagamentoExterno}>
+            {registrandoPagamento ? 'Registrando...' : 'Marcar como pago'}
           </CButton>
         </CModalFooter>
       </CModal>
