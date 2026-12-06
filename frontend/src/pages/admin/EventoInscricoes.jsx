@@ -408,7 +408,9 @@ export default function EventoInscricoes() {
       <p className="text-body-secondary mb-3">
         Total recebido: <strong>{formatarMoeda(totalRecebido)}</strong>
         <span className="mx-2">·</span>
-        Total líquido (taxa de 0,99% só nos pagos pelo Mercado Pago): <strong>{formatarMoeda(totalLiquido)}</strong>
+        Taxa do Mercado Pago (0,99%): <strong className="text-danger">- {formatarMoeda(totalTaxas)}</strong>
+        <span className="mx-2">·</span>
+        Total líquido: <strong>{formatarMoeda(totalLiquido)}</strong>
       </p>
 
       <AdminDataTable
@@ -463,6 +465,11 @@ export default function EventoInscricoes() {
                   )}
                   R$ {Number(i.valorCobrado).toFixed(2)}
                   {i.eventoDescontoId && <div className="small text-info">valor especial</div>}
+                  {i.statusPagamento === 'pago' && i.mpPaymentId && !i.pagamentoExterno && (
+                    <div className="small text-body-secondary" title="Taxa de 0,99% do Mercado Pago">
+                      taxa MP - {formatarMoeda(Number(i.valorCobrado) * TAXA_MERCADO_PAGO)}
+                    </div>
+                  )}
                 </>
               ),
           },
