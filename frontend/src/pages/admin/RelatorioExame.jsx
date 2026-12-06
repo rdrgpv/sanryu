@@ -216,9 +216,13 @@ function corTextoContraste(hex) {
 
 const FICHAS_POR_PAGINA = 5;
 const FICHAS_POR_PAGINA_PRETA = 2; // ficha bem maior (2 blocos de categorias) — só cabem 2 numa folha A4
+const FICHAS_POR_PAGINA_MARROM = 4; // currículo mais longo (11 linhas de Ne-Waza) — 4 por folha
 
 function capacidadePagina(faixa) {
-  return normalizarFaixa(faixa) === 'preta' ? FICHAS_POR_PAGINA_PRETA : FICHAS_POR_PAGINA;
+  const nome = normalizarFaixa(faixa);
+  if (nome === 'preta') return FICHAS_POR_PAGINA_PRETA;
+  if (nome === 'marrom') return FICHAS_POR_PAGINA_MARROM;
+  return FICHAS_POR_PAGINA;
 }
 
 // Faixas etárias pra agrupar dentro de uma mesma faixa de graduação: até 8, 9 a 14, 15 a 49, 50 ou mais.
@@ -240,13 +244,14 @@ function ordemFaixaEtaria(chave) {
 
 // Fichas em branco no fim de cada folha (menos Preta, que já são só 2 por folha), pra completar a página.
 function fichasEmBranco(pagina) {
-  return normalizarFaixa(pagina[0]?.faixa) === 'preta' ? 0 : Math.max(0, FICHAS_POR_PAGINA - pagina.length);
+  const faixa = pagina[0]?.faixa;
+  return normalizarFaixa(faixa) === 'preta' ? 0 : Math.max(0, capacidadePagina(faixa) - pagina.length);
 }
 
 // Agrupa em páginas por faixa de graduação + faixa etária: nunca mistura faixas diferentes, nem
 // idades de grupos etários diferentes (até 8 / 9 a 14 / 15 a 49 / 50+), na mesma folha — mesmo que venham
 // intercaladas na lista. Dentro de um mesmo grupo, respeita a capacidade da faixa (2 fichas de
-// Preta por página, 5 das demais). `ordemPorFaixa` (de /admin/faixas) ordena as faixas antes de
+// Preta por página, 4 de Marrom, 5 das demais). `ordemPorFaixa` (de /admin/faixas) ordena as faixas antes de
 // paginar; faixas sem cadastro vão pro final, na ordem em que apareceram.
 function agruparEmPaginas(itens, ordemPorFaixa) {
   const ordenados = [...itens].sort((a, b) => {
