@@ -103,6 +103,9 @@ export default function EventoInscricoes() {
 
   // "expirado" (pagamento rejeitado/cancelado no Mercado Pago) também entra aqui — o backend gera
   // um Pix novo pra esses antes de notificar, já que o anterior morreu.
+  // Treinamento: sem valores na tela nem fichas de exame.
+  const ehTreinamento = !!evento?.tipoEvento?.treinamento;
+
   const pendentes = inscricoes.filter(
     (inscricao) => inscricao.statusPagamento === 'pendente' || inscricao.statusPagamento === 'expirado'
   );
@@ -352,6 +355,7 @@ export default function EventoInscricoes() {
       <div className="d-flex justify-content-between align-items-center mb-1">
         <h1 className="h3 mb-0">Inscrições{evento ? ` — ${evento.nome}` : ''}</h1>
         <div className="d-flex gap-2">
+          {!ehTreinamento && (
           <CButton
             as={Link}
             to={`/admin/eventos/${id}/relatorio-exame`}
@@ -362,6 +366,7 @@ export default function EventoInscricoes() {
           >
             <CIcon icon={cilPrint} />
           </CButton>
+          )}
           <CButton
             as={Link}
             to={`/admin/eventos/${id}/lista-inscritos`}
@@ -405,6 +410,7 @@ export default function EventoInscricoes() {
           </CButton>
         </div>
       </div>
+      {!ehTreinamento && (
       <p className="text-body-secondary mb-3">
         Total recebido: <strong>{formatarMoeda(totalRecebido)}</strong>
         <span className="mx-2">·</span>
@@ -412,6 +418,7 @@ export default function EventoInscricoes() {
         <span className="mx-2">·</span>
         Total líquido: <strong>{formatarMoeda(totalLiquido)}</strong>
       </p>
+      )}
 
       <AdminDataTable
         rows={inscricoes}
@@ -447,7 +454,7 @@ export default function EventoInscricoes() {
           },
           { key: 'origemDados', label: 'Origem', sortable: true, render: (i) => i.origemDados || '-' },
           { key: 'apto', label: 'Apto', sortable: true, sortValue: (i) => (i.apto ? 1 : 0), render: (i) => (i.apto ? 'Sim' : 'Não') },
-          {
+          ...(ehTreinamento ? [] : [{
             key: 'valorCobrado',
             label: 'Valor',
             align: 'end',
@@ -472,7 +479,7 @@ export default function EventoInscricoes() {
                   )}
                 </>
               ),
-          },
+          }]),
           {
             key: 'statusPagamento',
             label: 'Pagamento',
