@@ -101,11 +101,14 @@ export default function EventoInscricoes() {
   const [modalPagamento, setModalPagamento] = useState(null); // { inscricao, forma, data, observacao }
   const [registrandoPagamento, setRegistrandoPagamento] = useState(false);
 
+  // Treinamento: sem fichas de exame.
+  const ehTreinamento = !!evento?.tipoEvento?.treinamento;
+  // Treinamento gratuito (sem valor no evento nem em nenhuma inscrição): esconde valores e pagamento.
+  const semValores =
+    ehTreinamento && !(evento?.tipoEvento?.cobravel && Number(evento?.valor) > 0) && !inscricoes.some((i) => Number(i.valorCobrado) > 0);
+
   // "expirado" (pagamento rejeitado/cancelado no Mercado Pago) também entra aqui — o backend gera
   // um Pix novo pra esses antes de notificar, já que o anterior morreu.
-  // Treinamento: sem valores na tela nem fichas de exame.
-  const ehTreinamento = !!evento?.tipoEvento?.treinamento;
-
   const pendentes = inscricoes.filter(
     (inscricao) => inscricao.statusPagamento === 'pendente' || inscricao.statusPagamento === 'expirado'
   );
@@ -410,7 +413,7 @@ export default function EventoInscricoes() {
           </CButton>
         </div>
       </div>
-      {!ehTreinamento && (
+      {!semValores && (
       <p className="text-body-secondary mb-3">
         Total recebido: <strong>{formatarMoeda(totalRecebido)}</strong>
         <span className="mx-2">·</span>
@@ -454,7 +457,7 @@ export default function EventoInscricoes() {
           },
           { key: 'origemDados', label: 'Origem', sortable: true, render: (i) => i.origemDados || '-' },
           { key: 'apto', label: 'Apto', sortable: true, sortValue: (i) => (i.apto ? 1 : 0), render: (i) => (i.apto ? 'Sim' : 'Não') },
-          ...(ehTreinamento ? [] : [{
+          ...(semValores ? [] : [{
             key: 'valorCobrado',
             label: 'Valor',
             align: 'end',
@@ -480,7 +483,7 @@ export default function EventoInscricoes() {
                 </>
               ),
           }]),
-          {
+          ...(semValores ? [] : [{
             key: 'statusPagamento',
             label: 'Pagamento',
             sortable: true,
@@ -494,7 +497,7 @@ export default function EventoInscricoes() {
                 )}
               </>
             ),
-          },
+          }]),
           ...(evento?.tipoEvento?.treinamento
             ? [
                 { key: 'professor', label: 'Sensei', sortable: true, render: (i) => i.professor || '-' },
@@ -513,7 +516,7 @@ export default function EventoInscricoes() {
                 },
               ]
             : []),
-          {
+          ...(semValores ? [] : [{
             key: 'qrcodePix',
             label: 'QR Pix',
             render: (i) =>
@@ -525,7 +528,7 @@ export default function EventoInscricoes() {
               ) : (
                 '-'
               ),
-          },
+          }]),
           {
             key: 'createdAt',
             label: 'Inscrito em',
