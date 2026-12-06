@@ -7,7 +7,7 @@ const { TIPO_EXAME_DE_FAIXA_ID } = require('../services/valorInscricaoService');
 const mercadoPagoService = require('../services/mercadoPagoService');
 const emailService = require('../services/emailService');
 const gatameService = require('../services/gatameService');
-const { qrExpirado, gerarPagamentoPix } = require('../services/pagamentoInscricaoService');
+const { qrExpirado, gerarPagamentoPix, trocarValor } = require('../services/pagamentoInscricaoService');
 const { logErro } = require('../utils/logger');
 
 // Aplica a regra de valor do item 2: só é permitido usar o campo "valor" do evento
@@ -229,11 +229,9 @@ async function registrarPagamentoExterno(req, res) {
   res.json(inscricao);
 }
 
-// Permite corrigir dados cadastrais digitados errado na inscrição pública (nome, contato, faixa,
-// carteirinha). De propósito NÃO toca em campos derivados de regra de negócio — valorCobrado,
-// statusPagamento, apto, carteirinhaValida, origemDados — nem nos dados do Mercado Pago: esses têm
-// fluxos próprios (verificar/cancelar pagamento) e recalculá-los aqui abriria brecha pra
-// inconsistência entre o que foi cobrado e o que está cadastrado.
+// Corrige os dados da inscrição pública (nome, contato, faixa, carteirinha) e, se o admin quiser, o
+// valor cobrado. Status de pagamento, apto, origem e dados do Mercado Pago têm fluxos próprios
+// (verificar/cancelar/registrar pagamento) e não são editáveis aqui.
 async function atualizarInscricao(req, res) {
   const inscricao = await EventoAluno.findByPk(req.params.id);
 
@@ -252,9 +250,33 @@ async function atualizarInscricao(req, res) {
     responsavel,
     numeroCarteirinha,
     validadeCarteirinha,
+    valorCobrado,
   } = req.body;
 
+  // Valor: vazio/ausente = não mexe. Se mudou e a inscrição ainda não foi paga, o Pix em aberto é
+  // cancelado e sai outro com o valor novo (valor 0 = fica paga). Já paga: só corrige o registro.
+  let valorNovo = null;
+  if (valorCobrado !== undefined && valorCobrado !== null && valorCobrado !== '') {
+    valorNovo = Math.round(Number(String(valorCobrado).replace(',', '.')) * 100) / 100;
+    if (!Number.isFinite(valorNovo) || valorNovo < 0) {
+      return res.status(400).json({ error: 'Valor inválido.' });
+    }
+    if (inscricao.valorCobrado != null && Number(inscricao.valorCobrado) === valorNovo) valorNovo = null;
+  }
+
   try {
+    if (valorNovo !== null) {
+      if (inscricao.statusPagamento === 'pago') {
+        await inscricao.update({ valorOriginal: inscricao.valorOriginal ?? inscricao.valorCobrado, valorCobrado: valorNovo });
+      } else {
+        const evento = await Evento.findByPk(inscricao.eventoId, { include: { model: TipoEvento, as: 'tipoEvento' } });
+        await trocarValor(inscricao, valorNovo, evento);
+        if (valorNovo > 0 && !evento.tipoEvento?.treinamento) {
+          emailService.enviarConfirmacaoInscricao({ evento, eventoAluno: inscricao });
+        }
+      }
+    }
+
     await inscricao.update({
       nome,
       email,

@@ -120,6 +120,12 @@ const EventoAluno = sequelize.define('EventoAluno', {
     type: DataTypes.STRING(255),
     allowNull: true,
   },
+  // Quando o Pix atual foi gerado: as 24h de validade contam daqui (null = inscrições antigas, que
+  // contam da data da inscrição).
+  pixGeradoEm: {
+    type: DataTypes.DATE,
+    allowNull: true,
+  },
   qrcodePix: {
     type: DataTypes.TEXT,
     allowNull: true,

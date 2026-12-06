@@ -194,6 +194,9 @@ export default function EventoInscricoes() {
       responsavel: inscricao.responsavel || '',
       numeroCarteirinha: inscricao.numeroCarteirinha || '',
       validadeCarteirinha: inscricao.validadeCarteirinha || '',
+      valorCobrado: inscricao.valorCobrado != null ? String(Number(inscricao.valorCobrado)) : '',
+      valorAtual: inscricao.valorCobrado != null ? Number(inscricao.valorCobrado) : null,
+      statusPagamento: inscricao.statusPagamento,
     });
   }
 
@@ -205,7 +208,16 @@ export default function EventoInscricoes() {
   async function salvarEdicao() {
     setSalvandoEdicao(true);
 
-    const { id: inscricaoId, ...payload } = modalEdicao;
+    const { id: inscricaoId, valorAtual, statusPagamento, ...payload } = modalEdicao;
+    const valorNovo = payload.valorCobrado === '' ? null : Number(String(payload.valorCobrado).replace(',', '.'));
+    const mudouValor = valorNovo !== null && valorNovo !== valorAtual;
+    if (mudouValor && statusPagamento !== 'pago') {
+      const aviso = valorNovo > 0
+        ? 'O Pix em aberto será cancelado e um novo, com o valor de ' + formatarMoeda(valorNovo) + ', será enviado por e-mail. Continuar?'
+        : 'Com valor zero a inscrição fica isenta (marcada como paga) e o Pix em aberto é cancelado. Continuar?';
+      if (!window.confirm(aviso)) return;
+    }
+    if (!mudouValor) delete payload.valorCobrado;
 
     try {
       const res = await api.put(`/admin/inscricoes/${inscricaoId}`, payload);
@@ -396,7 +408,7 @@ export default function EventoInscricoes() {
       <p className="text-body-secondary mb-3">
         Total recebido: <strong>{formatarMoeda(totalRecebido)}</strong>
         <span className="mx-2">·</span>
-        Total líquido (descontada a taxa de 0,99% do Mercado Pago): <strong>{formatarMoeda(totalLiquido)}</strong>
+        Total líquido (taxa de 0,99% só nos pagos pelo Mercado Pago): <strong>{formatarMoeda(totalLiquido)}</strong>
       </p>
 
       <AdminDataTable
@@ -677,6 +689,11 @@ export default function EventoInscricoes() {
                 <CFormInput name="numeroCarteirinha" value={modalEdicao.numeroCarteirinha} onChange={handleChangeEdicao} />
               </CCol>
               <CCol md={4}>
+                <CFormLabel>Valor (R$)</CFormLabel>
+                <CFormInput type="number" min="0" step="0.01" name="valorCobrado" value={modalEdicao.valorCobrado} onChange={handleChangeEdicao} />
+                {modalEdicao.statusPagamento === 'pago' && <small className="text-body-secondary">Já pago: só corrige o valor registrado.</small>}
+              </CCol>
+              <CCol md={4}>
                 <CFormLabel>Validade da carteirinha</CFormLabel>
                 <CFormInput
                   type="date"
@@ -687,7 +704,7 @@ export default function EventoInscricoes() {
               </CCol>
             </CRow>
             <p className="text-body-secondary small mt-3 mb-0">
-              Valor cobrado, status de pagamento e cadastro no Gatame/Sanryu não são editáveis aqui — use as ações da tabela.
+              Status de pagamento e cadastro no Gatame/Sanryu não são editáveis aqui — use as ações da tabela.
             </p>
           </CModalBody>
         )}

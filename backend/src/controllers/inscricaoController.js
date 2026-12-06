@@ -3,7 +3,7 @@ const { Evento, TipoEvento, EventoAluno } = require('../models');
 const gatameService = require('../services/gatameService');
 const emailService = require('../services/emailService');
 const { calcularValorInscricao, TIPO_EXAME_DE_FAIXA_ID } = require('../services/valorInscricaoService');
-const { qrExpirado, gerarPagamentoPix } = require('../services/pagamentoInscricaoService');
+const { qrExpirado, gerarPagamentoPix, renovarPixSeVencido, SEM_PIX } = require('../services/pagamentoInscricaoService');
 const eventoDescontoService = require('../services/eventoDescontoService');
 const certificadoService = require('../services/certificadoService');
 const { logErro } = require('../utils/logger');
@@ -186,7 +186,10 @@ async function inscreverTreinamento(req, res, evento) {
   // Já inscrito (abriu a página de novo): devolve a inscrição, sem cobrar os outros campos.
   const jaInscritas = await EventoAluno.findAll({ where: { eventoId: evento.id, email } });
   const existente = jaInscritas.find((inscricao) => eventoDescontoService.normalizar(inscricao.nome) === eventoDescontoService.normalizar(nome));
-  if (existente) return res.status(200).json({ ...existente.toJSON(), jaInscrito: true });
+  if (existente) {
+    const renovado = await renovarPixSeVencido(existente, evento);
+    return res.status(200).json({ ...existente.toJSON(), jaInscrito: true, qrCodeRenovado: renovado || undefined });
+  }
 
   // Do Gatame valem os dados oficiais (nome como está lá, faixa, professor); o que faltar lá vem do
   // que a pessoa digitou.
@@ -207,7 +210,7 @@ async function inscreverTreinamento(req, res, evento) {
     const valorOriginal = desconto ? valorDoEvento : null;
     const valor = desconto ? Number(desconto.valor) : valorDoEvento;
     const temValor = valor != null && Number(valor) > 0;
-    const pagamento = temValor ? await gerarPagamentoPix({ valor, evento, email }) : { qrcodePix: null, pixCopiaCola: null, mpPaymentId: null };
+    const pagamento = temValor ? await gerarPagamentoPix({ valor, evento, email }) : SEM_PIX;
 
     const eventoAluno = await EventoAluno.create({
       eventoId: evento.id,
@@ -370,7 +373,10 @@ async function inscrever(req, res) {
   const pendenteSemValor = existente && existente.valorCobrado == null && existente.statusPagamento === 'pendente';
 
   if (existente && !pendenteSemValor) {
-    return res.status(200).json({ ...existente.toJSON(), jaInscrito: true });
+    // Voltou com o Pix vencido: já recebe um novo (e o e-mail com ele), sem precisar pedir.
+    const renovado = await renovarPixSeVencido(existente, evento);
+    if (renovado) emailService.enviarConfirmacaoInscricao({ evento, eventoAluno: existente });
+    return res.status(200).json({ ...existente.toJSON(), jaInscrito: true, qrCodeRenovado: renovado || undefined });
   }
 
   // Tamanho da faixa física (ex.: A1): quando vem do Gatame, usa o valor da integração direto e
@@ -414,13 +420,8 @@ async function inscrever(req, res) {
       resultadoValor.aviso = undefined;
     }
 
-    let qrcodePix = null;
-    let pixCopiaCola = null;
-    let mpPaymentId = null;
-
-    if (resultadoValor.valor && Number(resultadoValor.valor) > 0) {
-      ({ qrcodePix, pixCopiaCola, mpPaymentId } = await gerarPagamentoPix({ valor: resultadoValor.valor, evento, email }));
-    }
+    const pagamento =
+      resultadoValor.valor && Number(resultadoValor.valor) > 0 ? await gerarPagamentoPix({ valor: resultadoValor.valor, evento, email }) : SEM_PIX;
 
     const dadosInscricao = {
       eventoId: evento.id,
@@ -441,9 +442,7 @@ async function inscrever(req, res) {
       valorOriginal,
       eventoDescontoId: desconto?.id || null,
       statusPagamento: resultadoValor.statusPagamento,
-      qrcodePix,
-      pixCopiaCola,
-      mpPaymentId,
+      ...pagamento,
     };
 
     const eventoAluno = pendenteSemValor ? await existente.update(dadosInscricao) : await EventoAluno.create(dadosInscricao);

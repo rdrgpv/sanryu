@@ -729,8 +729,9 @@ export default function InscricaoEvento() {
                         <div style={{ marginTop: '1rem' }}>
                           <p>Escaneie o QR code abaixo para pagar via Pix:</p>
                           <img src={resultado.qrcodePix} alt="QR code Pix" style={{ maxWidth: 260 }} />
+                          {resultado.qrCodeRenovado && <p className="tile__meta">O QR code anterior venceu; este é um novo.</p>}
                           <p className="tile__meta">Este QR code tem validade de 24 horas.</p>
-                          {resultado.jaInscrito && qrGeradoHaMaisDe24h(resultado.createdAt) && (
+                          {resultado.jaInscrito && qrGeradoHaMaisDe24h(resultado.pixGeradoEm || resultado.createdAt) && (
                             <div style={{ marginTop: '0.75rem' }}>
                               <button
                                 type="button"

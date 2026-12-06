@@ -1,8 +1,6 @@
 const { EventoDesconto, EventoAluno, Evento, TipoEvento } = require('../models');
-const mercadoPagoService = require('./mercadoPagoService');
 const emailService = require('./emailService');
-const { gerarPagamentoPix } = require('./pagamentoInscricaoService');
-const { logErro } = require('../utils/logger');
+const { trocarValor } = require('./pagamentoInscricaoService');
 
 // Comparação de nome sem acento/maiúscula/espaço sobrando ("José  Silva" = "jose silva").
 function normalizar(texto) {
@@ -35,20 +33,7 @@ async function aplicarEmInscricao(desconto, inscricao) {
   }
 
   const evento = await Evento.findByPk(inscricao.eventoId, { include: { model: TipoEvento, as: 'tipoEvento' } });
-  const valor = Number(desconto.valor);
-
-  if (inscricao.mpPaymentId) {
-    await mercadoPagoService.cancelarPagamento(inscricao.mpPaymentId).catch((err) => logErro('Erro ao cancelar o Pix antigo da inscrição:', err));
-  }
-
-  const pagamento = valor > 0 ? await gerarPagamentoPix({ valor, evento, email: inscricao.email }) : { qrcodePix: null, pixCopiaCola: null, mpPaymentId: null };
-  await inscricao.update({
-    valorOriginal: inscricao.valorOriginal ?? inscricao.valorCobrado,
-    valorCobrado: valor,
-    eventoDescontoId: desconto.id,
-    statusPagamento: valor > 0 ? 'pendente' : 'pago',
-    ...pagamento,
-  });
+  await trocarValor(inscricao, Number(desconto.valor), evento, { eventoDescontoId: desconto.id });
   await desconto.update({ eventoAlunoId: inscricao.id });
 
   // Treinamento não manda e-mail de inscrição (só o certificado no final).
