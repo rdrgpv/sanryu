@@ -238,6 +238,11 @@ function ordemFaixaEtaria(chave) {
   return FAIXAS_ETARIAS.find((faixa) => faixa.chave === chave)?.ordem ?? 99;
 }
 
+// Fichas em branco no fim de cada folha (menos Preta, que já são só 2 por folha), pra completar a página.
+function fichasEmBranco(pagina) {
+  return normalizarFaixa(pagina[0]?.faixa) === 'preta' ? 0 : Math.max(0, FICHAS_POR_PAGINA - pagina.length);
+}
+
 // Agrupa em páginas por faixa de graduação + faixa etária: nunca mistura faixas diferentes, nem
 // idades de grupos etários diferentes (até 8 / 9 a 14 / 15 a 49 / 50+), na mesma folha — mesmo que venham
 // intercaladas na lista. Dentro de um mesmo grupo, respeita a capacidade da faixa (2 fichas de
@@ -352,8 +357,9 @@ function BlocoCategorias({ categorias, rodapeColunas }) {
   );
 }
 
-function FichaExame({ inscricao, corFaixa }) {
-  const idade = calcularIdade(inscricao.dataNascimento);
+// emBranco: ficha da mesma faixa sem nome/idade, pra completar a folha (preencher à mão no dia).
+function FichaExame({ inscricao, corFaixa, emBranco = false }) {
+  const idade = emBranco ? null : calcularIdade(inscricao.dataNascimento);
   const curriculo = CURRICULO_POR_FAIXA[normalizarFaixa(inscricao.faixa)];
   const blocos = curriculo ? curriculo.blocos || [curriculo.categorias] : [];
   const colunasCabecalho = blocos[0]?.length || 1;
@@ -365,9 +371,9 @@ function FichaExame({ inscricao, corFaixa }) {
         <tbody>
           <tr>
             <td colSpan={colunasCabecalho} className="ficha-exame__cabecalho" style={estiloCabecalho}>
-              <strong>Nome:</strong> {inscricao.nome || '-'}
+              <strong>Nome:</strong> {emBranco ? <span className="ficha-exame__lacuna ficha-exame__lacuna--nome" /> : inscricao.nome || '-'}
               <span className="ms-4">
-                <strong>Idade:</strong> {idade != null ? `${idade} anos` : '-'}
+                <strong>Idade:</strong> {emBranco ? <span className="ficha-exame__lacuna" /> : idade != null ? `${idade} anos` : '-'}
               </span>
               <span className="ms-4">
                 <strong>Faixa:</strong> {inscricao.faixa || '-'}
@@ -458,6 +464,14 @@ export default function RelatorioExame() {
         <div key={indice} className="ficha-exame-pagina">
           {pagina.map((inscricao) => (
             <FichaExame key={inscricao.id} inscricao={inscricao} corFaixa={coresPorFaixa[normalizarFaixa(inscricao.faixa)]} />
+          ))}
+          {Array.from({ length: fichasEmBranco(pagina) }).map((_, vazia) => (
+            <FichaExame
+              key={`branco-${vazia}`}
+              inscricao={{ faixa: pagina[0].faixa }}
+              corFaixa={coresPorFaixa[normalizarFaixa(pagina[0].faixa)]}
+              emBranco
+            />
           ))}
         </div>
       ))}

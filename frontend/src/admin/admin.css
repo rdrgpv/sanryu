@@ -421,6 +421,18 @@
   text-align: center;
 }
 
+/* Linha pra escrever à mão nas fichas em branco que completam a folha. */
+.ficha-exame__lacuna {
+  display: inline-block;
+  width: 5rem;
+  border-bottom: 1px solid currentColor;
+  vertical-align: bottom;
+}
+
+.ficha-exame__lacuna--nome {
+  width: 22rem;
+}
+
 @media print {
   .sidebar {
     display: none !important;
