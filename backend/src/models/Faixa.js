@@ -31,6 +31,11 @@ const Faixa = sequelize.define('Faixa', {
     type: DataTypes.DECIMAL(10, 2),
     allowNull: true,
   },
+  // Comissão do dojo por exame dessa faixa (R$): o resto do valor cobrado vai para a federação.
+  comissao: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: true,
+  },
 });
 
 module.exports = Faixa;

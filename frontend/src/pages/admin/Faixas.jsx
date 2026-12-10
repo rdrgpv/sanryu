@@ -87,6 +87,13 @@ export default function Faixas() {
             render: (faixa) => formatarValor(faixa.valorSemCarteirinha),
           },
           {
+            key: 'comissao',
+            label: 'Comissão',
+            align: 'end',
+            sortable: true,
+            render: (faixa) => formatarValor(faixa.comissao),
+          },
+          {
             key: 'ativo',
             label: 'Status',
             sortable: true,

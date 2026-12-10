@@ -47,6 +47,7 @@ import EventosAdmin from '../pages/admin/Eventos.jsx';
 import EventoForm from '../pages/admin/EventoForm.jsx';
 import EventoInscricoes from '../pages/admin/EventoInscricoes.jsx';
 import RelatorioExame from '../pages/admin/RelatorioExame.jsx';
+import EventoFederacao from '../pages/admin/EventoFederacao.jsx';
 import ListaInscritos from '../pages/admin/ListaInscritos.jsx';
 import EventoAutorizacoes from '../pages/admin/EventoAutorizacoes.jsx';
 import Bancos from '../pages/admin/Bancos.jsx';
@@ -160,6 +161,7 @@ export default function AdminApp() {
       <Route path="eventos/:id/descontos" element={<AdminRoute><EventoDescontos /></AdminRoute>} />
       <Route path="eventos/:id/qrcode" element={<AdminRoute><EventoQrCode /></AdminRoute>} />
       <Route path="eventos/:id/relatorio-exame" element={<AdminRoute><RelatorioExame /></AdminRoute>} />
+      <Route path="eventos/:id/federacao" element={<AdminRoute><EventoFederacao /></AdminRoute>} />
       <Route path="eventos/:id/lista-inscritos" element={<AdminRoute><ListaInscritos /></AdminRoute>} />
       <Route path="eventos/:id/autorizacoes" element={<AdminRoute><EventoAutorizacoes /></AdminRoute>} />
 

@@ -40,6 +40,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import AdminDataTable from '../../admin/components/AdminDataTable.jsx';
 import { OPCOES_TAMANHO_FAIXA } from '../../utils/opcoesTamanhoFaixa.js';
 import { formatarDataHora, formatarMoeda } from '../../utils/formato.js';
+import { contaFederacao, mapaDeFaixas, normalizarTexto } from '../../utils/federacao.js';
 
 const COLUNAS_EXPORTACAO = [
   'Nome',
@@ -62,6 +63,14 @@ const COLUNAS_EXPORTACAO = [
 // inscrições pagas via Mercado Pago de verdade (mpPaymentId setado); o QR estático de /admin/bancos
 // (fallback quando o MP não está configurado) não passa por essa taxa.
 const TAXA_MERCADO_PAGO = 0.0099;
+
+// Mesmo id do backend (valorInscricaoService.TIPO_EXAME_DE_FAIXA_ID): só no exame o valor vem da
+// faixa, então só nele vale a conta da federação (utils/federacao.js).
+const TIPO_EXAME_DE_FAIXA_ID = 1;
+
+const STATUS_PAGAMENTO = { pendente: 'Pendente', pago: 'Pago', expirado: 'Expirado', cancelado: 'Cancelado' };
+
+const faixaDaInscricao = (inscricao) => inscricao.faixa || inscricao.faixaAtual || '';
 
 // Mesmas chaves do backend (eventoController.FORMAS_PAGAMENTO_EXTERNO).
 const FORMAS_PAGAMENTO_EXTERNO = {
@@ -100,6 +109,10 @@ export default function EventoInscricoes() {
   const [modalPix, setModalPix] = useState(null); // inscrição cujo QR Pix está sendo visualizado
   const [modalPagamento, setModalPagamento] = useState(null); // { inscricao, forma, data, observacao }
   const [registrandoPagamento, setRegistrandoPagamento] = useState(false);
+  const [faixas, setFaixas] = useState([]);
+  const [filtroFaixa, setFiltroFaixa] = useState('');
+  const [filtroPagamento, setFiltroPagamento] = useState('');
+  const [busca, setBusca] = useState('');
 
   // Treinamento: sem fichas de exame.
   const ehTreinamento = !!evento?.tipoEvento?.treinamento;
@@ -107,22 +120,52 @@ export default function EventoInscricoes() {
   const semValores =
     ehTreinamento && !(evento?.tipoEvento?.cobravel && Number(evento?.valor) > 0) && !inscricoes.some((i) => Number(i.valorCobrado) > 0);
 
+  // Federação (só exame de faixa, só admin): recebe o valor da faixa menos a comissão do dojo; a
+  // carteirinha de quem não tinha é paga à parte. Ver utils/federacao.js e a tela Federação.
+  const ehExameDeFaixa = evento?.tipoEventoId === TIPO_EXAME_DE_FAIXA_ID;
+  const mostrarComissao = podeVerDescontos && ehExameDeFaixa && !semValores;
+  const faixasPorNome = mapaDeFaixas(faixas);
+  const contaDe = (inscricao) => contaFederacao(inscricao, faixasPorNome);
+
+  // Filtros da lista (faixa, pagamento, nome/e-mail). Os totais acompanham o filtro.
+  const ordemPorFaixa = {};
+  faixas.forEach((faixa) => {
+    ordemPorFaixa[normalizarTexto(faixa.nome)] = faixa.ordem;
+  });
+  const opcoesFaixa = [...new Set(inscricoes.map(faixaDaInscricao).filter(Boolean))].sort(
+    (a, b) => (ordemPorFaixa[normalizarTexto(a)] ?? 999) - (ordemPorFaixa[normalizarTexto(b)] ?? 999) || a.localeCompare(b)
+  );
+  const termoBusca = normalizarTexto(busca);
+  const filtradas = inscricoes.filter(
+    (inscricao) =>
+      (!filtroFaixa || faixaDaInscricao(inscricao) === filtroFaixa) &&
+      (!filtroPagamento || inscricao.statusPagamento === filtroPagamento) &&
+      (!termoBusca || normalizarTexto(`${inscricao.nome} ${inscricao.email}`).includes(termoBusca))
+  );
+  const filtrando = !!(filtroFaixa || filtroPagamento || termoBusca);
+
   // "expirado" (pagamento rejeitado/cancelado no Mercado Pago) também entra aqui — o backend gera
   // um Pix novo pra esses antes de notificar, já que o anterior morreu.
   const pendentes = inscricoes.filter(
     (inscricao) => inscricao.statusPagamento === 'pendente' || inscricao.statusPagamento === 'expirado'
   );
-  const pagas = inscricoes.filter((inscricao) => inscricao.statusPagamento === 'pago');
+  const pagas = filtradas.filter((inscricao) => inscricao.statusPagamento === 'pago');
   const totalRecebido = pagas.reduce((soma, inscricao) => soma + Number(inscricao.valorCobrado || 0), 0);
   const totalTaxas = pagas
     .filter((inscricao) => inscricao.mpPaymentId && !inscricao.pagamentoExterno)
     .reduce((soma, inscricao) => soma + Number(inscricao.valorCobrado || 0) * TAXA_MERCADO_PAGO, 0);
   const totalLiquido = totalRecebido - totalTaxas;
+  const contasPagas = pagas.map(contaDe);
+  const totalComissao = contasPagas.reduce((soma, conta) => soma + (conta.federacao != null ? conta.comissao : 0), 0);
+  const totalFederacao = contasPagas.reduce((soma, conta) => soma + (conta.federacao || 0), 0);
+  const totalCarteirinhas = contasPagas.reduce((soma, conta) => soma + (conta.valorCarteirinha || 0), 0);
+  const pagasSemConta = contasPagas.filter((conta) => conta.federacao == null).length;
 
   useEffect(() => {
     api.get(`/admin/eventos/${id}`).then((res) => setEvento(res.data));
     api.get(`/admin/eventos/${id}/inscricoes`).then((res) => setInscricoes(res.data));
     api.get('/admin/academias').then((res) => setAcademias(res.data.filter((academia) => academia.ativo)));
+    api.get('/admin/faixas').then((res) => setFaixas(res.data));
   }, [id]);
 
   async function copiarPix(texto) {
@@ -385,6 +428,11 @@ export default function EventoInscricoes() {
               {enviandoCertificados ? 'Enviando...' : 'Enviar certificados'}
             </CButton>
           )}
+          {mostrarComissao && (
+            <CButton as={Link} to={`/admin/eventos/${id}/federacao`} color="secondary" variant="outline" title="Conferência por faixa e carteirinhas para a federação">
+              Federação
+            </CButton>
+          )}
           {podeVerDescontos && (
             <CButton as={Link} to={`/admin/eventos/${id}/descontos`} color="secondary" variant="outline" title="Valores especiais (desconto por pessoa)">
               Valores especiais
@@ -420,11 +468,73 @@ export default function EventoInscricoes() {
         Taxa do Mercado Pago (0,99%): <strong className="text-danger">- {formatarMoeda(totalTaxas)}</strong>
         <span className="mx-2">·</span>
         Total líquido: <strong>{formatarMoeda(totalLiquido)}</strong>
+        {mostrarComissao && (
+          <>
+            <br />
+            Comissão do dojo: <strong>{formatarMoeda(totalComissao)}</strong>
+            <span className="mx-2">·</span>
+            Federação (exames): <strong>{formatarMoeda(totalFederacao)}</strong>
+            <span className="mx-2">·</span>
+            Carteirinhas: <strong>{formatarMoeda(totalCarteirinhas)}</strong>
+            {pagasSemConta > 0 && (
+              <span className="text-warning ms-2">
+                ({pagasSemConta} inscrição(ões) paga(s) com faixa sem valor/comissão cadastrados — fora da conta)
+              </span>
+            )}
+          </>
+        )}
+        {filtrando && <span className="ms-2 fst-italic">(só as inscrições do filtro)</span>}
       </p>
       )}
 
+      <CRow className="g-2 mb-3">
+        <CCol sm={4} md={3}>
+          <CFormSelect value={filtroFaixa} onChange={(event) => setFiltroFaixa(event.target.value)} aria-label="Filtrar por faixa">
+            <option value="">Todas as faixas</option>
+            {opcoesFaixa.map((faixa) => (
+              <option key={faixa} value={faixa}>
+                {faixa}
+              </option>
+            ))}
+          </CFormSelect>
+        </CCol>
+        {!semValores && (
+          <CCol sm={4} md={3}>
+            <CFormSelect value={filtroPagamento} onChange={(event) => setFiltroPagamento(event.target.value)} aria-label="Filtrar por pagamento">
+              <option value="">Todos os pagamentos</option>
+              {Object.entries(STATUS_PAGAMENTO).map(([valor, label]) => (
+                <option key={valor} value={valor}>
+                  {label}
+                </option>
+              ))}
+            </CFormSelect>
+          </CCol>
+        )}
+        <CCol sm={4} md={4}>
+          <CFormInput placeholder="Buscar por nome ou e-mail" value={busca} onChange={(event) => setBusca(event.target.value)} />
+        </CCol>
+        {filtrando && (
+          <CCol xs="auto" className="d-flex align-items-center">
+            <span className="text-body-secondary small me-2">
+              {filtradas.length} de {inscricoes.length}
+            </span>
+            <CButton
+              color="link"
+              size="sm"
+              onClick={() => {
+                setFiltroFaixa('');
+                setFiltroPagamento('');
+                setBusca('');
+              }}
+            >
+              Limpar filtros
+            </CButton>
+          </CCol>
+        )}
+      </CRow>
+
       <AdminDataTable
-        rows={inscricoes}
+        rows={filtradas}
         emptyMessage="Nenhuma inscrição registrada."
         tableClassName="text-nowrap"
         tableStyle={{ width: 'max-content', minWidth: '100%' }}
@@ -483,6 +593,41 @@ export default function EventoInscricoes() {
                 </>
               ),
           }]),
+          ...(mostrarComissao
+            ? [
+                {
+                  key: 'federacao',
+                  label: 'Federação',
+                  align: 'end',
+                  sortable: true,
+                  sortValue: (i) => contaDe(i).federacao,
+                  render: (i) => {
+                    const conta = contaDe(i);
+                    if (conta.federacao == null) {
+                      return <span className="text-body-secondary" title="Faixa sem valor ou comissão cadastrados">-</span>;
+                    }
+                    return (
+                      <span title={`Valor da faixa ${formatarMoeda(conta.valorFaixa)} - comissão ${formatarMoeda(conta.comissao)}`}>
+                        {formatarMoeda(conta.federacao)}
+                        <div className="small text-body-secondary">comissão {formatarMoeda(conta.comissao)}</div>
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'carteirinhaFederacao',
+                  label: 'Carteirinha',
+                  align: 'end',
+                  sortable: true,
+                  sortValue: (i) => contaDe(i).valorCarteirinha,
+                  render: (i) => {
+                    const conta = contaDe(i);
+                    if (conta.soEmissao) return <span className="small text-info">só emissão</span>;
+                    return conta.valorCarteirinha != null ? formatarMoeda(conta.valorCarteirinha) : '-';
+                  },
+                },
+              ]
+            : []),
           ...(semValores ? [] : [{
             key: 'statusPagamento',
             label: 'Pagamento',

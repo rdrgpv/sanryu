@@ -129,6 +129,7 @@ const SUFIXOS_DE_ROTA = {
   editar: 'Editar',
   inscricoes: 'Inscrições',
   'relatorio-exame': 'Relatório de Exame',
+  federacao: 'Federação',
   'lista-inscritos': 'Lista de Inscritos',
   movimentacoes: 'Movimentações',
   'gerar-pedido-compra': 'Gerar Pedido de Compra',

@@ -37,6 +37,7 @@ const estadoInicial = {
   ativo: true,
   valorComCarteirinha: '',
   valorSemCarteirinha: '',
+  comissao: '',
 };
 
 export default function FaixaForm() {
@@ -60,6 +61,7 @@ export default function FaixaForm() {
         ativo: faixa.ativo,
         valorComCarteirinha: faixa.valorComCarteirinha ?? '',
         valorSemCarteirinha: faixa.valorSemCarteirinha ?? '',
+        comissao: faixa.comissao ?? '',
       });
     });
   }, [id, editando]);
@@ -83,6 +85,7 @@ export default function FaixaForm() {
       grau: grauObrigatorio && form.grau !== '' ? Number(form.grau) : null,
       valorComCarteirinha: form.valorComCarteirinha !== '' ? Number(form.valorComCarteirinha) : null,
       valorSemCarteirinha: form.valorSemCarteirinha !== '' ? Number(form.valorSemCarteirinha) : null,
+      comissao: form.comissao !== '' ? Number(form.comissao) : null,
     };
 
     try {
@@ -152,6 +155,11 @@ export default function FaixaForm() {
                   value={form.valorSemCarteirinha}
                   onChange={handleChange}
                 />
+              </CCol>
+              <CCol md={3}>
+                <CFormLabel>Comissão do dojo</CFormLabel>
+                <CFormInput type="number" step="0.01" min="0" name="comissao" value={form.comissao} onChange={handleChange} />
+                <small className="text-body-secondary">Federação recebe o valor do exame menos a comissão.</small>
               </CCol>
 
               <CCol xs={12}>
