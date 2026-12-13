@@ -43,6 +43,65 @@ async function verificarCombinacaoDuplicada({ produtoId, corId, tamanhoId }, idA
   return ProdutoVariacao.findOne({ where });
 }
 
+// Valor vazio/zero herda o padrão do produto (valorCustoPadrao / valorVendaPadrao).
+async function criarVariacao({ produtoId, corId, tamanhoId, valorCusto, valorVenda, ativo, estoqueMinimo, estoqueIdeal }) {
+  const produto = await Produto.findByPk(produtoId);
+  if (!(Number(valorCusto) > 0)) valorCusto = produto?.valorCustoPadrao ?? 0;
+  if (!(Number(valorVenda) > 0)) valorVenda = produto?.valorVendaPadrao ?? 0;
+  return sequelize.transaction(async (t) => {
+    const nova = await ProdutoVariacao.create(
+      {
+        produtoId,
+        corId: corId || null,
+        tamanhoId: tamanhoId || null,
+        valorCusto: valorCusto || 0,
+        valorVenda: valorVenda || 0,
+        quantidadeEstoque: 0,
+        estoqueMinimo: Number(estoqueMinimo) || 0,
+        estoqueIdeal: estoqueIdeal ? Number(estoqueIdeal) : null,
+        ativo: ativo !== undefined ? ativo : true,
+        codigo: 'TEMP',
+      },
+      { transaction: t }
+    );
+    // Código só existe depois do insert (precisa do id real) — gerado aqui, nunca aceito do cliente.
+    await nova.update({ codigo: `VAR-${String(nova.id).padStart(6, '0')}` }, { transaction: t });
+    return nova;
+  });
+}
+
+// Pedido de venda: escolhe tamanho/cor na hora, sem cadastrar a variação antes (ex.: faixa
+// bordada, feita sob encomenda). Reaproveita a variação ativa com essa combinação ou cria uma.
+async function garantir(req, res) {
+  const produtoId = Number(req.body.produtoId);
+  const corId = req.body.corId ? Number(req.body.corId) : null;
+  const tamanhoId = req.body.tamanhoId ? Number(req.body.tamanhoId) : null;
+
+  const produto = produtoId ? await Produto.findByPk(produtoId) : null;
+  if (!produto || !produto.ativo) return res.status(400).json({ error: 'Produto inválido.' });
+  if (corId) {
+    const cor = await Cor.findByPk(corId);
+    if (!cor || !cor.ativo) return res.status(400).json({ error: 'Cor inválida ou inativa.' });
+  }
+  if (tamanhoId) {
+    const tamanho = await Tamanho.findByPk(tamanhoId);
+    if (!tamanho || !tamanho.ativo) return res.status(400).json({ error: 'Tamanho inválido ou inativo.' });
+  }
+
+  try {
+    let variacao = await verificarCombinacaoDuplicada({ produtoId, corId, tamanhoId });
+    const criada = !variacao;
+    if (criada) {
+      const valorVenda = Number(req.body.valorVenda);
+      variacao = await criarVariacao({ produtoId, corId, tamanhoId, valorVenda: valorVenda > 0 ? valorVenda : 0 });
+    }
+    await variacao.reload({ include: INCLUDES });
+    res.status(criada ? 201 : 200).json(await estoqueService.anexarSaldos(variacao));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+}
+
 async function criar(req, res) {
   const { produtoId, corId, tamanhoId, valorCusto, valorVenda, ativo, estoqueMinimo, estoqueIdeal } = req.body;
 
@@ -63,26 +122,7 @@ async function criar(req, res) {
       return res.status(400).json({ error: 'Já existe uma variação ativa com esta combinação de cor e tamanho.' });
     }
 
-    const variacao = await sequelize.transaction(async (t) => {
-      const nova = await ProdutoVariacao.create(
-        {
-          produtoId,
-          corId: corId || null,
-          tamanhoId: tamanhoId || null,
-          valorCusto: valorCusto || 0,
-          valorVenda: valorVenda || 0,
-          quantidadeEstoque: 0,
-          estoqueMinimo: Number(estoqueMinimo) || 0,
-          estoqueIdeal: estoqueIdeal ? Number(estoqueIdeal) : null,
-          ativo: ativo !== undefined ? ativo : true,
-          codigo: 'TEMP',
-        },
-        { transaction: t }
-      );
-      // Código só existe depois do insert (precisa do id real) — gerado aqui, nunca aceito do cliente.
-      await nova.update({ codigo: `VAR-${String(nova.id).padStart(6, '0')}` }, { transaction: t });
-      return nova;
-    });
+    const variacao = await criarVariacao({ produtoId, corId, tamanhoId, valorCusto, valorVenda, ativo, estoqueMinimo, estoqueIdeal });
 
     res.status(201).json(await variacao.reload({ include: INCLUDES }));
   } catch (err) {
@@ -133,4 +173,4 @@ async function remover(req, res) {
   res.status(204).send();
 }
 
-module.exports = { listar, buscarPorId, criar, atualizar, remover };
+module.exports = { garantir, listar, buscarPorId, criar, atualizar, remover };

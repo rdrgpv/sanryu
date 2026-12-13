@@ -9,6 +9,8 @@ const estadoInicial = {
   tipoProduto: '',
   controlaEstoque: true,
   vendaOnline: false,
+  valorCustoPadrao: '',
+  valorVendaPadrao: '',
   foto: '',
   ativo: true,
 };
@@ -29,6 +31,8 @@ export default function ProdutoForm() {
         tipoProduto: produto.tipoProduto || '',
         controlaEstoque: produto.controlaEstoque,
         vendaOnline: produto.vendaOnline,
+        valorCustoPadrao: produto.valorCustoPadrao ?? '',
+        valorVendaPadrao: produto.valorVendaPadrao ?? '',
         foto: produto.foto || '',
         ativo: produto.ativo,
       });
@@ -57,7 +61,12 @@ export default function ProdutoForm() {
     event.preventDefault();
     setErro(null);
 
-    const payload = { ...form, tipoProduto: form.tipoProduto.trim() || null };
+    const payload = {
+      ...form,
+      tipoProduto: form.tipoProduto.trim() || null,
+      valorCustoPadrao: form.valorCustoPadrao !== '' ? Number(form.valorCustoPadrao) : null,
+      valorVendaPadrao: form.valorVendaPadrao !== '' ? Number(form.valorVendaPadrao) : null,
+    };
 
     try {
       if (editando) {
@@ -92,6 +101,19 @@ export default function ProdutoForm() {
               </CCol>
               <CCol md={2} className="d-flex align-items-end gap-3">
                 <CFormCheck name="controlaEstoque" label="Controla estoque" checked={form.controlaEstoque} onChange={handleChange} />
+              </CCol>
+              <CCol md={3}>
+                <CFormLabel>Valor de custo padrão</CFormLabel>
+                <CFormInput type="number" step="0.01" min="0" name="valorCustoPadrao" value={form.valorCustoPadrao} onChange={handleChange} />
+              </CCol>
+              <CCol md={3}>
+                <CFormLabel>Valor de venda padrão</CFormLabel>
+                <CFormInput type="number" step="0.01" min="0" name="valorVendaPadrao" value={form.valorVendaPadrao} onChange={handleChange} />
+              </CCol>
+              <CCol md={6} className="d-flex align-items-end">
+                <small className="text-body-secondary">
+                  As variações novas já vêm com esses valores. No pedido de venda dá para escolher tamanho/cor sem cadastrar a variação antes.
+                </small>
               </CCol>
               <CCol xs={12} className="d-flex flex-wrap gap-4">
                 <CFormCheck name="ativo" label="Ativo" checked={form.ativo} onChange={handleChange} />

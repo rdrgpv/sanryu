@@ -59,6 +59,11 @@ export default function PedidoForm() {
   const [produtos, setProdutos] = useState([]);
   const [variacoes, setVariacoes] = useState([]);
   const [tiposPersonalizacao, setTiposPersonalizacao] = useState([]);
+  const [tamanhos, setTamanhos] = useState([]);
+  const [cores, setCores] = useState([]);
+  // Tamanho/cor escolhidos na hora (sem variação cadastrada): o backend cria ou reaproveita a variação.
+  const [novaGrade, setNovaGrade] = useState({ tamanhoId: '', corId: '' });
+  const [criandoVariacao, setCriandoVariacao] = useState(false);
   const [erro, setErro] = useState(null);
 
   const [modalAberto, setModalAberto] = useState(false);
@@ -70,6 +75,8 @@ export default function PedidoForm() {
     api.get('/admin/produtos?ativo=true').then((res) => setProdutos(res.data));
     api.get('/admin/produto-variacoes?ativo=true').then((res) => setVariacoes(res.data));
     api.get('/admin/tipos-personalizacao?ativo=true').then((res) => setTiposPersonalizacao(res.data));
+    api.get('/admin/tamanhos?ativo=true').then((res) => setTamanhos(res.data));
+    api.get('/admin/cores?ativo=true').then((res) => setCores(res.data));
   }, []);
 
   useEffect(() => {
@@ -133,6 +140,7 @@ export default function PedidoForm() {
     setItemEditado(itemInicial);
     setIndiceEmEdicao(null);
     setErroModal(null);
+    setNovaGrade({ tamanhoId: '', corId: '' });
     setModalAberto(true);
   }
 
@@ -142,6 +150,7 @@ export default function PedidoForm() {
     setItemEditado({ ...item, produtoId: variacaoAtual?.produtoId || '' });
     setIndiceEmEdicao(indice);
     setErroModal(null);
+    setNovaGrade({ tamanhoId: '', corId: '' });
     setModalAberto(true);
   }
 
@@ -158,18 +167,40 @@ export default function PedidoForm() {
       if (name === 'produtoId') {
         atualizado.produtoVariacaoId = '';
         atualizado.produtoVariacaoLabel = '';
+        const produto = produtos.find((item) => item.id === Number(value));
+        if (produto?.valorVendaPadrao != null) atualizado.valorUnitario = produto.valorVendaPadrao;
       }
       return atualizado;
     });
   }
 
   function selecionarVariacao(variacao) {
+    setNovaGrade({ tamanhoId: '', corId: '' });
     setItemEditado((prev) => ({
       ...prev,
       produtoVariacaoId: variacao.id,
       produtoVariacaoLabel: rotuloVariacao(variacao),
       valorUnitario: prev.valorUnitario || variacao.valorVenda,
     }));
+  }
+
+  // Tamanho/cor escolhidos nos campos (sem variação cadastrada): ao salvar o item, o backend
+  // reaproveita a variação dessa combinação ou cria uma (herdando o valor padrão do produto).
+  function escolherGrade(campo, valor) {
+    setNovaGrade((prev) => ({ ...prev, [campo]: valor }));
+    setItemEditado((prev) => ({ ...prev, produtoVariacaoId: '', produtoVariacaoLabel: '' }));
+  }
+
+  async function garantirVariacao() {
+    const res = await api.post('/admin/produto-variacoes/garantir', {
+      produtoId: Number(itemEditado.produtoId),
+      tamanhoId: novaGrade.tamanhoId || null,
+      corId: novaGrade.corId || null,
+      valorVenda: itemEditado.valorUnitario !== '' ? Number(itemEditado.valorUnitario) : undefined,
+    });
+    const variacao = res.data;
+    setVariacoes((prev) => (prev.some((v) => v.id === variacao.id) ? prev : [...prev, variacao]));
+    return variacao;
   }
 
   function adicionarPersonalizacao() {
@@ -200,11 +231,11 @@ export default function PedidoForm() {
     });
   }
 
-  function salvarItem() {
+  async function salvarItem() {
     setErroModal(null);
 
-    if (!itemEditado.produtoVariacaoId) {
-      setErroModal('Selecione uma variação de produto.');
+    if (!itemEditado.produtoId) {
+      setErroModal('Selecione o produto.');
       return;
     }
     const quantidade = Number(itemEditado.quantidade);
@@ -226,10 +257,31 @@ export default function PedidoForm() {
       }
     }
 
+    if (!itemEditado.produtoVariacaoId && variacoesDoProduto.length > 0 && !novaGrade.tamanhoId && !novaGrade.corId) {
+      setErroModal('Selecione uma variação ou escolha o tamanho/cor.');
+      return;
+    }
+
+    let produtoVariacaoId = itemEditado.produtoVariacaoId;
+    let produtoVariacaoLabel = itemEditado.produtoVariacaoLabel;
+    if (!produtoVariacaoId) {
+      setCriandoVariacao(true);
+      try {
+        const variacao = await garantirVariacao();
+        produtoVariacaoId = variacao.id;
+        produtoVariacaoLabel = rotuloVariacao(variacao);
+      } catch (err) {
+        setErroModal(err.response?.data?.error || 'Não foi possível usar esse tamanho/cor.');
+        return;
+      } finally {
+        setCriandoVariacao(false);
+      }
+    }
+
     const itemPronto = {
       _key: itemEditado._key || proximaKey(),
-      produtoVariacaoId: Number(itemEditado.produtoVariacaoId),
-      produtoVariacaoLabel: itemEditado.produtoVariacaoLabel,
+      produtoVariacaoId: Number(produtoVariacaoId),
+      produtoVariacaoLabel,
       quantidade,
       valorUnitario,
       valorTotal: quantidade * valorUnitario,
@@ -444,7 +496,7 @@ export default function PedidoForm() {
               <CCol xs={12}>
                 <CFormLabel className="d-block">Variação (cor / tamanho)</CFormLabel>
                 {variacoesDoProduto.length === 0 ? (
-                  <p className="text-body-secondary small mb-0">Nenhuma variação ativa cadastrada para este produto.</p>
+                  <p className="text-body-secondary small mb-2">Sem variação cadastrada: escolha o tamanho e a cor abaixo (é criada ao salvar o item).</p>
                 ) : (
                   <div className="d-flex flex-wrap gap-2">
                     {variacoesDoProduto.map((v) => {
@@ -483,6 +535,43 @@ export default function PedidoForm() {
                     })}
                   </div>
                 )}
+              </CCol>
+            )}
+
+            {itemEditado.produtoId && (
+              <CCol xs={12}>
+                <div className="d-flex flex-wrap align-items-end gap-2">
+                  <div>
+                    <CFormLabel className="small mb-1">{variacoesDoProduto.length ? 'Outro tamanho' : 'Tamanho'}</CFormLabel>
+                    <CFormSelect
+                      size="sm"
+                      value={novaGrade.tamanhoId}
+                      onChange={(event) => escolherGrade('tamanhoId', event.target.value)}
+                    >
+                      <option value="">Sem tamanho</option>
+                      {tamanhos.map((tamanho) => (
+                        <option key={tamanho.id} value={tamanho.id}>
+                          {tamanho.descricao}
+                        </option>
+                      ))}
+                    </CFormSelect>
+                  </div>
+                  <div>
+                    <CFormLabel className="small mb-1">Cor (opcional)</CFormLabel>
+                    <CFormSelect
+                      size="sm"
+                      value={novaGrade.corId}
+                      onChange={(event) => escolherGrade('corId', event.target.value)}
+                    >
+                      <option value="">Sem cor</option>
+                      {cores.map((cor) => (
+                        <option key={cor.id} value={cor.id}>
+                          {cor.descricao}
+                        </option>
+                      ))}
+                    </CFormSelect>
+                  </div>
+                </div>
               </CCol>
             )}
 
@@ -549,8 +638,8 @@ export default function PedidoForm() {
           <CButton color="secondary" variant="outline" onClick={() => setModalAberto(false)}>
             Cancelar
           </CButton>
-          <CButton color="primary" onClick={salvarItem}>
-            Salvar item
+          <CButton color="primary" onClick={salvarItem} disabled={criandoVariacao}>
+            {criandoVariacao ? 'Salvando...' : 'Salvar item'}
           </CButton>
         </CModalFooter>
       </CModal>

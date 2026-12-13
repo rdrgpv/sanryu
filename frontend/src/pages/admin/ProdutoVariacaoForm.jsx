@@ -73,7 +73,16 @@ export default function ProdutoVariacaoForm() {
 
   function handleChange(event) {
     const { name, value, type, checked } = event.target;
-    setForm((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
+    setForm((prev) => {
+      const atualizado = { ...prev, [name]: type === 'checkbox' ? checked : value };
+      // Produto escolhido: valores vazios herdam o padrão do produto.
+      if (name === 'produtoId') {
+        const produto = produtos.find((item) => item.id === Number(value));
+        if (produto && prev.valorCusto === '' && produto.valorCustoPadrao != null) atualizado.valorCusto = produto.valorCustoPadrao;
+        if (produto && prev.valorVenda === '' && produto.valorVendaPadrao != null) atualizado.valorVenda = produto.valorVendaPadrao;
+      }
+      return atualizado;
+    });
   }
 
   async function handleSubmit(event) {

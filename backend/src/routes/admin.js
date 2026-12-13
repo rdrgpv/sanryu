@@ -239,6 +239,7 @@ router.delete('/tamanhos/:id', tamanhoController.remover);
 
 router.get('/produto-variacoes', produtoVariacaoController.listar);
 router.post('/produto-variacoes', produtoVariacaoController.criar);
+router.post('/produto-variacoes/garantir', produtoVariacaoController.garantir);
 router.get('/produto-variacoes/:id', produtoVariacaoController.buscarPorId);
 router.put('/produto-variacoes/:id', produtoVariacaoController.atualizar);
 router.delete('/produto-variacoes/:id', produtoVariacaoController.remover);
