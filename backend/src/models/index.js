@@ -37,6 +37,7 @@ const TipoPersonalizacao = require('./TipoPersonalizacao');
 const EstoqueMovimentacao = require('./EstoqueMovimentacao');
 const Pedido = require('./Pedido');
 const PedidoItem = require('./PedidoItem');
+const PedidoPagamento = require('./PedidoPagamento');
 const PedidoItemPersonalizacao = require('./PedidoItemPersonalizacao');
 const Fornecedor = require('./Fornecedor');
 const PagamentoCompra = require('./PagamentoCompra');
@@ -151,6 +152,8 @@ ProdutoVariacao.hasMany(EstoqueMovimentacao, { foreignKey: 'produtoVariacaoId', 
 EstoqueMovimentacao.belongsTo(ProdutoVariacao, { foreignKey: 'produtoVariacaoId', as: 'produtoVariacao' });
 
 Pedido.hasMany(PedidoItem, { foreignKey: 'pedidoId', as: 'itens', onDelete: 'CASCADE' });
+Pedido.hasMany(PedidoPagamento, { foreignKey: 'pedidoId', as: 'pagamentos', onDelete: 'CASCADE' });
+PedidoPagamento.belongsTo(Pedido, { foreignKey: 'pedidoId', as: 'pedido' });
 PedidoItem.belongsTo(Pedido, { foreignKey: 'pedidoId', as: 'pedido' });
 
 ProdutoVariacao.hasMany(PedidoItem, { foreignKey: 'produtoVariacaoId', as: 'pedidoItens' });
@@ -226,6 +229,7 @@ module.exports = {
   EstoqueMovimentacao,
   Pedido,
   PedidoItem,
+  PedidoPagamento,
   PedidoItemPersonalizacao,
   Fornecedor,
   PagamentoCompra,

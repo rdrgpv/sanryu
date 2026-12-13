@@ -8,6 +8,7 @@ const {
   Mensalidade,
   Aluno,
   Pedido,
+  PedidoPagamento,
   PedidoCompra,
   PagamentoCompra,
   Fornecedor,
@@ -123,13 +124,23 @@ async function sincronizarMensalidades() {
   await Lancamento.destroy({ where: { origem: 'mensalidade', ...(idsPagas.length ? { origemId: { [Op.notIn]: idsPagas } } : {}) } });
 }
 
-// Venda da loja: vira conta a receber; o recebimento é dado no financeiro. Cancelada (E) cancela a
-// cobrança em aberto (se já tinha recebido, mantém — a devolução é lançada à parte).
+// Soma dos pagamentos registrados no pedido (sinal/parcelas/Pix do saldo), por pedido.
+async function pagosPorPedido(pedidoIds) {
+  const pagamentos = await PedidoPagamento.findAll({ where: pedidoIds ? { pedidoId: pedidoIds } : {}, attributes: ['pedidoId', 'valor'] });
+  const soma = new Map();
+  pagamentos.forEach((pagamento) => soma.set(pagamento.pedidoId, (soma.get(pagamento.pedidoId) || 0) + Number(pagamento.valor)));
+  return soma;
+}
+
+// Venda: o que falta receber vira conta a receber (origem "pedido") — o total menos os pagamentos
+// registrados no pedido. A baixa pode ser dada no financeiro (quita tudo). Cancelada (E) cancela a
+// cobrança em aberto (o que já foi recebido fica — a devolução é lançada à parte).
 async function sincronizarPedidos() {
   const categoria = await categoriaId('vendas_loja');
   const pedidos = await Pedido.findAll({ attributes: ['id', 'nomeCliente', 'situacao', 'valorTotal', 'dataPedido'] });
 
   const existentes = await existentesDaOrigem('pedido');
+  const pagos = await pagosPorPedido();
 
   for (const pedido of pedidos) {
     const existente = existentes.get(pedido.id);
@@ -141,10 +152,22 @@ async function sincronizarPedidos() {
 
     if (existente && existente.status !== 'pendente') continue;
 
+    const jaPago = pagos.get(pedido.id) || 0;
+    const saldo = Math.round((Number(pedido.valorTotal) - jaPago) * 100) / 100;
+    if (saldo <= 0) {
+      if (existente) await existente.destroy();
+      continue;
+    }
+
     await upsertOrigem(
       'pedido',
       pedido.id,
-      { tipo: 'receita', descricao: `Venda loja #${pedido.id} — ${pedido.nomeCliente}`, valor: pedido.valorTotal, status: 'pendente' },
+      {
+        tipo: 'receita',
+        descricao: `Venda loja #${pedido.id} — ${pedido.nomeCliente}${jaPago > 0 ? ' (saldo)' : ''}`,
+        valor: saldo,
+        status: 'pendente',
+      },
       { categoriaId: categoria, vencimento: dataBrasil(pedido.dataPedido) || hoje() },
       existente
     );
@@ -152,6 +175,35 @@ async function sincronizarPedidos() {
 
   const ids = pedidos.map((pedido) => pedido.id);
   await Lancamento.destroy({ where: { origem: 'pedido', status: 'pendente', ...(ids.length ? { origemId: { [Op.notIn]: ids } } : {}) } });
+}
+
+// Cada pagamento registrado no pedido de venda é uma receita já recebida.
+async function sincronizarPagamentosPedido() {
+  const categoria = await categoriaId('vendas_loja');
+  const pagamentos = await PedidoPagamento.findAll({ include: { model: Pedido, as: 'pedido', attributes: ['id', 'nomeCliente'] } });
+  const existentes = await existentesDaOrigem('pedidoPagamento');
+
+  for (const pagamento of pagamentos) {
+    const existente = existentes.get(pagamento.id);
+    await upsertOrigem(
+      'pedidoPagamento',
+      pagamento.id,
+      {
+        tipo: 'receita',
+        descricao: `Venda loja #${pagamento.pedidoId} — ${pagamento.pedido?.nomeCliente || ''} (pagamento)`,
+        valor: pagamento.valor,
+        valorPago: pagamento.valor,
+        status: 'pago',
+        dataPagamento: pagamento.dataPagamento,
+        formaPagamento: pagamento.formaPagamento,
+      },
+      { categoriaId: categoria, vencimento: pagamento.dataPagamento, contaFinanceiraId: await contaPadraoPara(pagamento.formaPagamento) },
+      existente
+    );
+  }
+
+  const ids = pagamentos.map((pagamento) => pagamento.id);
+  await Lancamento.destroy({ where: { origem: 'pedidoPagamento', ...(ids.length ? { origemId: { [Op.notIn]: ids } } : {}) } });
 }
 
 // Pedido de compra a fornecedor: vira conta a pagar; fica paga quando o pedido tem data de
@@ -306,6 +358,7 @@ function sincronizarOrigens() {
       try {
         await sincronizarMensalidades();
         await sincronizarPedidos();
+        await sincronizarPagamentosPedido();
         await sincronizarPedidosCompra();
         await sincronizarPagamentosCompra();
         await gerarRecorrencias();
@@ -460,6 +513,7 @@ async function fluxoDeCaixa({ inicio, fim, unidadeId }) {
 }
 
 module.exports = {
+  pagosPorPedido,
   CATEGORIAS_PADRAO,
   garantirCategoriasPadrao,
   sincronizarOrigens,

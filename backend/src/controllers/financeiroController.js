@@ -303,6 +303,7 @@ async function estornarLancamento(req, res) {
   if (!lancamento) return;
 
   if (lancamento.origem === 'mensalidade') return res.status(400).json({ error: 'Para desfazer, reabra a mensalidade na tela de Mensalidades.' });
+  if (lancamento.origem === 'pedidoPagamento') return res.status(400).json({ error: 'Este pagamento foi registrado no pedido de venda — remova por lá (Pedidos → Pagamentos).' });
   if (lancamento.status !== 'pago') return res.status(400).json({ error: 'Este lançamento não está pago.' });
 
   await lancamento.update({ status: 'pendente', dataPagamento: null, valorPago: null, formaPagamento: null });
@@ -318,7 +319,7 @@ async function cancelarLancamento(req, res) {
   const lancamento = await carregarLancamento(req, res);
   if (!lancamento) return;
 
-  if (['mensalidade', 'pedido', 'pedidoCompra', 'pagamentoCompra'].includes(lancamento.origem)) {
+  if (['mensalidade', 'pedido', 'pedidoPagamento', 'pedidoCompra', 'pagamentoCompra'].includes(lancamento.origem)) {
     return res.status(400).json({ error: 'Este lançamento vem de outro cadastro (venda, compra ou mensalidade) — cancele por lá.' });
   }
   if (lancamento.status !== 'pendente') return res.status(400).json({ error: 'Só dá para cancelar lançamento em aberto.' });

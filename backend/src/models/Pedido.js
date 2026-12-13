@@ -94,6 +94,11 @@ const Pedido = sequelize.define('Pedido', {
     type: DataTypes.DATE,
     allowNull: true,
   },
+  // Valor do Pix atual (pedido do painel cobra só o saldo; se o saldo mudar, gera outro).
+  pixValor: {
+    type: DataTypes.DECIMAL(10, 2),
+    allowNull: true,
+  },
 });
 
 module.exports = Pedido;

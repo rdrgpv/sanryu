@@ -57,7 +57,7 @@ export default function PagamentoPedidoLoja() {
     <>
       <section className="page-header page-header--compacto">
         <div className="container">
-          <p className="hero__kicker">Loja</p>
+          <p className="hero__kicker">{pedido && !pedido.daLoja ? "Pagamento" : "Loja"}</p>
           <h1>{pedido ? `Pedido #${pedido.id}` : 'Carregando...'}</h1>
         </div>
       </section>
@@ -79,11 +79,31 @@ export default function PagamentoPedidoLoja() {
                   <span>Total</span>
                   <span>{formatarMoeda(pedido.total)}</span>
                 </div>
+                {!pedido.daLoja && pedido.pago > 0 && (
+                  <>
+                    <div>
+                      <span>Já pago</span>
+                      <span>- {formatarMoeda(pedido.pago)}</span>
+                    </div>
+                    <div className="pagamento-mensalidade__total">
+                      <span>A pagar</span>
+                      <span>{formatarMoeda(pedido.saldo)}</span>
+                    </div>
+                  </>
+                )}
               </div>
 
-              {pedido.situacao === 'pago' && <p className="alert alert--success">Pagamento confirmado! É só retirar na recepção da academia.</p>}
+              {pedido.situacao === 'pago' && (
+                <p className="alert alert--success">
+                  {pedido.daLoja ? 'Pagamento confirmado! É só retirar na recepção da academia.' : 'Pagamento confirmado! Obrigado.'}
+                </p>
+              )}
               {pedido.situacao === 'entregue' && <p className="alert alert--success">Pedido entregue. Obrigado!</p>}
-              {pedido.situacao === 'cancelado' && <p className="alert alert--error">Este pedido foi cancelado (não foi pago no prazo). Faça um novo pela loja.</p>}
+              {pedido.situacao === 'cancelado' && (
+                <p className="alert alert--error">
+                  {pedido.daLoja ? 'Este pedido foi cancelado (não foi pago no prazo). Faça um novo pela loja.' : 'Este pedido foi cancelado. Fale com a academia.'}
+                </p>
+              )}
 
               {pedido.situacao === 'aguardando' &&
                 (pedido.pixCopiaCola ? (

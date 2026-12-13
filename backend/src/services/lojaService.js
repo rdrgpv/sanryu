@@ -110,6 +110,12 @@ function prazoDePagamento(pedido) {
 // Situação do pedido da loja pro cliente: aguardando pagamento → pago (retirar) → entregue.
 async function situacao(pedido) {
   if (pedido.situacao === 'E') return 'cancelado';
+  // Pedido do painel (encomenda): pode ter sinal/parcelas — vale o saldo.
+  if (pedido.canal !== 'loja') {
+    const { saldo } = await require('./pedidoPagamentoService').resumo(pedido);
+    if (saldo > 0) return 'aguardando';
+    return pedido.situacao === 'F' ? 'entregue' : 'pago';
+  }
   if (pedido.situacao === 'F') return 'entregue';
   const lancamento = await Lancamento.findOne({ where: { origem: 'pedido', origemId: pedido.id }, attributes: ['status'] });
   return lancamento?.status === 'pago' ? 'pago' : 'aguardando';
@@ -141,10 +147,15 @@ async function obterPix(pedido) {
 
 // Pagamento confirmado pelo Mercado Pago (webhook/conferência): dá baixa na conta a receber da venda
 // e avisa o cliente pra retirar. Idempotente.
-async function confirmarPagamento(pedidoId, { valor, aprovadoEm }) {
+async function confirmarPagamento(pedidoId, { valor, aprovadoEm, paymentId }) {
   const financeiroService = require('./financeiroService');
   const pedido = await Pedido.findByPk(pedidoId, { include: { model: PedidoItem, as: 'itens', include: { model: ProdutoVariacao, as: 'produtoVariacao', include: [{ model: Produto, as: 'produto' }, 'cor', 'tamanho'] } } });
   if (!pedido || pedido.situacao === 'E') return false;
+
+  // Pedido do painel: o Pix é do saldo e vira um pagamento do pedido (sinal/parcela/quitação).
+  if (pedido.canal !== 'loja') {
+    return require('./pedidoPagamentoService').registrarPixAprovado(pedido, { paymentId, valor, aprovadoEm });
+  }
 
   await financeiroService.sincronizarOrigens();
   const lancamento = await Lancamento.findOne({ where: { origem: 'pedido', origemId: pedido.id } });
@@ -170,9 +181,12 @@ async function confirmarPagamento(pedidoId, { valor, aprovadoEm }) {
 // Reserva pro webhook: confere no MP os Pix dos pedidos da loja ainda aguardando pagamento.
 async function conferirPagamentos() {
   const { processarPagamentoMercadoPago } = require('./mensalidadeService');
-  const pedidos = await Pedido.findAll({ where: { canal: 'loja', situacao: 'P', mpPaymentId: { [Op.ne]: null } } });
+  const { PedidoPagamento } = require('../models');
+  const pedidos = await Pedido.findAll({ where: { situacao: ['P', 'C', 'F'], mpPaymentId: { [Op.ne]: null } } });
   for (const pedido of pedidos) {
+    if (pedido.canal === 'loja' && pedido.situacao !== 'P') continue;
     if ((await situacao(pedido)) !== 'aguardando') continue;
+    if (pedido.canal !== 'loja' && (await PedidoPagamento.findOne({ where: { mpPaymentId: pedido.mpPaymentId } }))) continue;
     await processarPagamentoMercadoPago(pedido.mpPaymentId).catch((err) => logErro(`Erro ao conferir Pix do pedido ${pedido.id}:`, err));
   }
 }

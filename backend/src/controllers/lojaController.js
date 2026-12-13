@@ -1,5 +1,6 @@
 const { Pedido, PedidoItem, ProdutoVariacao, Produto, Cor, Tamanho } = require('../models');
 const lojaService = require('../services/lojaService');
+const pedidoPagamentoService = require('../services/pedidoPagamentoService');
 const { alunosDoEmail } = require('./portalController');
 const { logErro } = require('../utils/logger');
 
@@ -55,23 +56,35 @@ async function meusPedidos(req, res) {
 
 // ---- Link público do pagamento (código secreto) ----
 
+// Também serve ao Pix do saldo de um pedido do painel (encomenda): mostra o já pago e o que falta.
 async function pagamentoPublico(req, res) {
-  const pedido = await Pedido.findOne({ where: { tokenPagamento: req.params.token, canal: 'loja' }, include: INCLUDE_ITENS });
+  const pedido = await Pedido.findOne({ where: { tokenPagamento: req.params.token }, include: INCLUDE_ITENS });
   if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.' });
 
+  const daLoja = pedido.canal === 'loja';
   const situacao = await lojaService.situacao(pedido);
   const resposta = {
     id: pedido.id,
     situacao,
+    daLoja,
     total: Number(pedido.valorTotal),
     itens: itensResumo(pedido),
     prazo: lojaService.prazoDePagamento(pedido),
   };
 
+  if (!daLoja) {
+    const { pago, saldo } = await pedidoPagamentoService.resumo(pedido);
+    Object.assign(resposta, { pago, saldo });
+  }
+
   if (situacao !== 'aguardando') return res.json(resposta);
 
   try {
-    await lojaService.obterPix(pedido);
+    if (daLoja) await lojaService.obterPix(pedido);
+    else {
+      const pix = await pedidoPagamentoService.gerarPix(pedido);
+      resposta.prazo = pix.expiraEm;
+    }
     res.json({ ...resposta, qrcodePix: pedido.qrcodePix, pixCopiaCola: pedido.pixCopiaCola, baixaAutomatica: Boolean(pedido.mpPaymentId) });
   } catch (err) {
     logErro('Erro ao gerar Pix do pedido da loja:', err);
@@ -80,7 +93,7 @@ async function pagamentoPublico(req, res) {
 }
 
 async function statusPublico(req, res) {
-  const pedido = await Pedido.findOne({ where: { tokenPagamento: req.params.token, canal: 'loja' } });
+  const pedido = await Pedido.findOne({ where: { tokenPagamento: req.params.token } });
   if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.' });
   res.json({ situacao: await lojaService.situacao(pedido) });
 }

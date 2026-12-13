@@ -1,6 +1,7 @@
-const { sequelize, Lancamento, Pedido, PedidoItem, PedidoItemPersonalizacao, ProdutoVariacao, Produto, Cor, Tamanho, TipoPersonalizacao } = require('../models');
+const { sequelize, Pedido, PedidoItem, PedidoItemPersonalizacao, ProdutoVariacao, Produto, Cor, Tamanho, TipoPersonalizacao } = require('../models');
 const pedidoService = require('../services/pedidoService');
 const financeiroService = require('../services/financeiroService');
+const pedidoPagamentoService = require('../services/pedidoPagamentoService');
 const pedidoCompraService = require('../services/pedidoCompraService');
 
 const INCLUDE_ITENS = {
@@ -58,19 +59,14 @@ async function listar(req, res) {
   // O recebimento da venda é dado no financeiro (conta a receber de origem "pedido"); aqui só mostra.
   // Sincroniza antes pra pedido recém-criado já ter a conta a receber.
   await financeiroService.sincronizarOrigens();
-  const lancamentos = await Lancamento.findAll({
-    where: { origem: 'pedido', origemId: pedidos.map((pedido) => pedido.id) },
-    attributes: ['origemId', 'status', 'dataPagamento', 'valorPago'],
-  });
-  const porPedido = new Map(lancamentos.map((lancamento) => [lancamento.origemId, lancamento]));
+  // recebimento: { status: pago | parcial | pendente, pago, saldo, dataPagamento } — soma os
+  // pagamentos do pedido (sinal/parcelas/Pix) e a baixa dada direto no financeiro.
+  const resumos = await Promise.all(pedidos.map((pedido) => pedidoPagamentoService.resumo(pedido)));
 
   res.json(
-    pedidos.map((pedido) => {
-      const lancamento = porPedido.get(pedido.id);
-      return {
-        ...pedido.toJSON(),
-        recebimento: lancamento ? { status: lancamento.status, dataPagamento: lancamento.dataPagamento, valorPago: lancamento.valorPago } : null,
-      };
+    pedidos.map((pedido, indice) => {
+      const { status, pago, saldo, dataPagamento } = resumos[indice];
+      return { ...pedido.toJSON(), recebimento: { status, pago, saldo, dataPagamento } };
     })
   );
 }
@@ -162,8 +158,66 @@ async function remover(req, res) {
     return res.status(400).json({ error: 'Só é possível excluir pedidos pendentes.' });
   }
 
+  const { pago } = await pedidoPagamentoService.resumo(pedido);
+  if (pago > 0) {
+    return res.status(400).json({ error: 'Este pedido já tem pagamento registrado. Remova os pagamentos ou cancele o pedido.' });
+  }
+
   await pedido.destroy();
   res.status(204).send();
+}
+
+// ---- Pagamentos do pedido (sinal, parcelas, quitação, Pix do saldo) ----
+
+async function carregarPedido(req, res) {
+  const pedido = await Pedido.findByPk(req.params.id);
+  if (!pedido) res.status(404).json({ error: 'Pedido não encontrado.' });
+  return pedido;
+}
+
+function responderErro(res, err) {
+  if (err.status) return res.status(err.status).json({ error: err.message });
+  console.error(err);
+  return res.status(500).json({ error: 'Não foi possível concluir agora.' });
+}
+
+async function pagamentos(req, res) {
+  const pedido = await carregarPedido(req, res);
+  if (!pedido) return;
+  await financeiroService.sincronizarOrigens();
+  res.json(await pedidoPagamentoService.resumo(pedido));
+}
+
+async function registrarPagamento(req, res) {
+  const pedido = await carregarPedido(req, res);
+  if (!pedido) return;
+  try {
+    await pedidoPagamentoService.registrar(pedido, req.body);
+    res.status(201).json(await pedidoPagamentoService.resumo(pedido));
+  } catch (err) {
+    responderErro(res, err);
+  }
+}
+
+async function removerPagamento(req, res) {
+  const pedido = await carregarPedido(req, res);
+  if (!pedido) return;
+  try {
+    await pedidoPagamentoService.remover(pedido, Number(req.params.pagamentoId));
+    res.json(await pedidoPagamentoService.resumo(pedido));
+  } catch (err) {
+    responderErro(res, err);
+  }
+}
+
+async function gerarPix(req, res) {
+  const pedido = await carregarPedido(req, res);
+  if (!pedido) return;
+  try {
+    res.json(await pedidoPagamentoService.gerarPix(pedido));
+  } catch (err) {
+    responderErro(res, err);
+  }
 }
 
 async function entregar(req, res) {
@@ -191,4 +245,4 @@ async function itensPendentesCompra(req, res) {
   res.json(await pedidoCompraService.calcularItensPendentesCompra(pedido));
 }
 
-module.exports = { listar, buscarPorId, criar, atualizar, remover, entregar, itensPendentesCompra };
+module.exports = { listar, buscarPorId, criar, atualizar, remover, entregar, itensPendentesCompra, pagamentos, registrarPagamento, removerPagamento, gerarPix };

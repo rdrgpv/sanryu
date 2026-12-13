@@ -261,6 +261,10 @@ router.get('/pedidos/:id', pedidoController.buscarPorId);
 router.put('/pedidos/:id', pedidoController.atualizar);
 router.delete('/pedidos/:id', pedidoController.remover);
 router.post('/pedidos/:id/entregar', pedidoController.entregar);
+router.get('/pedidos/:id/pagamentos', pedidoController.pagamentos);
+router.post('/pedidos/:id/pagamentos', pedidoController.registrarPagamento);
+router.delete('/pedidos/:id/pagamentos/:pagamentoId', pedidoController.removerPagamento);
+router.post('/pedidos/:id/pix', pedidoController.gerarPix);
 router.get('/pedidos/:id/itens-pendentes-compra', pedidoController.itensPendentesCompra);
 
 router.get('/fornecedores', fornecedorController.listar);

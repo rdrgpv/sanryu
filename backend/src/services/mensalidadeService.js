@@ -214,7 +214,7 @@ async function processarPagamentoMercadoPago(paymentId) {
   if (referencia.startsWith('PED')) {
     if (pagamento.statusPagamento !== 'pago') return { tipo: 'pedido', baixada: false };
     const { confirmarPagamento } = require('./lojaService');
-    const baixada = await confirmarPagamento(Number(referencia.slice(3)), { valor: pagamento.valor, aprovadoEm: pagamento.aprovadoEm });
+    const baixada = await confirmarPagamento(Number(referencia.slice(3)), { valor: pagamento.valor, aprovadoEm: pagamento.aprovadoEm, paymentId });
     return { tipo: 'pedido', id: Number(referencia.slice(3)), baixada };
   }
 

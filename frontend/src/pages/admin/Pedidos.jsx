@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   CTable,
   CTableHead,
@@ -16,11 +16,12 @@ import {
   CModalFooter,
 } from '@coreui/react';
 import CIcon from '@coreui/icons-react';
-import { cilTask, cilTruck, cilCheckCircle, cilReload } from '@coreui/icons';
+import { cilTask, cilTruck, cilCheckCircle, cilReload, cilMoney } from '@coreui/icons';
 import api from '../../services/api';
 import AdminToolbar from '../../admin/components/AdminToolbar.jsx';
 import AdminDataTable from '../../admin/components/AdminDataTable.jsx';
 import ItensDoPedido from '../../admin/components/ItensDoPedido.jsx';
+import PagamentosPedidoModal from '../../admin/components/PagamentosPedidoModal.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { formatarMoeda, formatarDataHora } from '../../utils/formato.js';
 
@@ -49,6 +50,7 @@ export default function Pedidos() {
   const [selecionadoId, setSelecionadoId] = useState(null);
   const [detalhe, setDetalhe] = useState(null);
   const [carregandoDetalhe, setCarregandoDetalhe] = useState(false);
+  const [pagamentosDe, setPagamentosDe] = useState(null); // pedido com o modal de pagamentos aberto
 
   async function carregarPedidos() {
     const res = await api.get('/admin/pedidos');
@@ -79,10 +81,11 @@ export default function Pedidos() {
 
   async function handleEntregar() {
     if (!selecionado) return;
-    const lojaNaoPaga = selecionado.canal === 'loja' && selecionado.recebimento?.status !== 'pago';
-    const aviso = lojaNaoPaga
-      ? 'ATENÇÃO: este pedido da loja ainda NÃO foi pago. Entregue só se o cliente pagou na hora (registre o recebimento em Contas a receber). Confirmar entrega?'
-      : 'Confirmar entrega deste pedido? Isso vai baixar o estoque.';
+    const saldo = Number(selecionado.recebimento?.saldo || 0);
+    const aviso =
+      saldo > 0
+        ? `ATENÇÃO: este pedido ainda tem ${formatarMoeda(saldo)} em aberto. Entregue só se o cliente pagou (registre em Pagamentos). Confirmar entrega?`
+        : 'Confirmar entrega deste pedido? Isso vai baixar o estoque.';
     if (!window.confirm(aviso)) return;
     try {
       await api.post(`/admin/pedidos/${selecionado.id}/entregar`);
@@ -135,6 +138,9 @@ export default function Pedidos() {
           <>
             <CButton color="secondary" variant="outline" disabled={!selecionadoId} onClick={abrirDetalhe} title="Detalhe">
               <CIcon icon={cilTask} />
+            </CButton>
+            <CButton color="secondary" variant="outline" disabled={!selecionado} onClick={() => setPagamentosDe(selecionado)} title="Pagamentos (sinal, parcelas, Pix)">
+              <CIcon icon={cilMoney} />
             </CButton>
             <CButton
               color="secondary"
@@ -198,18 +204,23 @@ export default function Pedidos() {
             sortable: true,
             sortValue: (p) => p.recebimento?.status || '',
             render: (p) => {
-              if (p.recebimento?.status === 'pago') {
-                const [ano, mes, dia] = (p.recebimento.dataPagamento || '').split('-');
+              const recebimento = p.recebimento;
+              if (!recebimento || p.situacao === 'E' || !(Number(p.valorTotal) > 0)) {
+                return <span className="text-body-secondary small">-</span>;
+              }
+              const abrir = perfil === 'admin' ? () => setPagamentosDe(p) : undefined;
+              if (recebimento.status === 'pago') {
+                const [ano, mes, dia] = (recebimento.dataPagamento || '').split('-');
                 return <span className="text-success small">Sim{dia ? ` · ${dia}/${mes}/${ano}` : ''}</span>;
               }
-              if (p.recebimento?.status === 'pendente') {
-                return (
-                  <Link to="/admin/financeiro/receber" className="text-warning-emphasis small" title="Registrar o recebimento em Contas a receber">
-                    Não — receber
-                  </Link>
-                );
-              }
-              return <span className="text-body-secondary small">-</span>;
+              const texto = recebimento.status === 'parcial' ? `Parcial — falta ${formatarMoeda(recebimento.saldo)}` : 'Não — receber';
+              return abrir ? (
+                <CButton color="link" size="sm" className="p-0 text-warning-emphasis small" onClick={(e) => { e.stopPropagation(); abrir(); }}>
+                  {texto}
+                </CButton>
+              ) : (
+                <span className="text-warning-emphasis small">{texto}</span>
+              );
             },
           },
           {
@@ -220,6 +231,8 @@ export default function Pedidos() {
           },
         ]}
       />
+
+      <PagamentosPedidoModal pedido={pagamentosDe} onClose={() => setPagamentosDe(null)} onAlterado={carregarPedidos} />
 
       <CModal visible={!!detalhe || carregandoDetalhe} onClose={() => setDetalhe(null)} size="lg">
         <CModalHeader>

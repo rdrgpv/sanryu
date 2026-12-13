@@ -19,6 +19,7 @@ export const ORIGENS = {
   manual: 'Manual',
   mensalidade: 'Mensalidade',
   pedido: 'Venda da loja',
+  pedidoPagamento: 'Pagamento de venda',
   pedidoCompra: 'Pedido de compra',
   pagamentoCompra: 'Compras agrupadas',
   recorrencia: 'Recorrente',
