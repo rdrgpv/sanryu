@@ -45,6 +45,7 @@ const RECEPCAO = [
   ['GET', /^\/eventos(\/\d+)?$/],
   ['GET', /^\/eventos\/\d+\/(inscricoes|autorizacoes|qrcode-inscricao)$/],
   ['POST', /^\/inscricoes\/\d+\/verificar-pagamento$/],
+  ['POST', /^\/eventos\/\d+\/verificar-pagamentos$/],
   ['POST', /^\/inscricoes\/\d+\/cadastrar-aluno$/],
 
   // Venda no balcão e retirada dos pedidos da loja (ver e entregar). Estoque/compras/inventário: admin.

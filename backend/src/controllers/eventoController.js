@@ -412,6 +412,42 @@ async function cadastrarNoGatame(req, res) {
 // da inscrição), gera um novo pagamento antes de enviar — do contrário a pessoa receberia um QR
 // morto. Aguarda todos os envios (diferente da confirmação na inscrição pública, que não espera) —
 // aqui quem clicou é o admin, que quer saber quantos foram enviados de verdade.
+// Confere no Mercado Pago, de uma vez, todas as inscrições do evento com Pix em aberto (pendente).
+// Mesmas regras do "verificar pagamento" de uma inscrição: cancelado e pago por outro meio não mudam.
+async function verificarPagamentosEvento(req, res) {
+  const evento = await Evento.findByPk(req.params.id);
+  if (!evento) return res.status(404).json({ error: 'Evento não encontrado.' });
+
+  const abertas = await EventoAluno.findAll({ where: { eventoId: evento.id, statusPagamento: 'pendente' } });
+  const resultado = { verificadas: 0, pagas: 0, expiradas: 0, semPixMercadoPago: 0, falhas: 0 };
+
+  // Uma por vez: não estoura o limite de chamadas do Mercado Pago.
+  for (const inscricao of abertas) {
+    if (!inscricao.mpPaymentId || inscricao.pagamentoExterno) {
+      resultado.semPixMercadoPago += 1;
+      continue;
+    }
+    try {
+      const { statusPagamento } = await mercadoPagoService.consultarPagamento(inscricao.mpPaymentId);
+      resultado.verificadas += 1;
+      if (statusPagamento !== inscricao.statusPagamento) {
+        await inscricao.update({ statusPagamento });
+        if (statusPagamento === 'pago') resultado.pagas += 1;
+        if (statusPagamento === 'expirado') resultado.expiradas += 1;
+      }
+    } catch (err) {
+      if (err.interno) {
+        logErro('Erro de configuração ao consultar pagamentos no Mercado Pago:', err);
+        return res.status(500).json({ error: 'Erro de configuração ao consultar o Mercado Pago.' });
+      }
+      logErro(`Erro ao verificar o pagamento da inscrição ${inscricao.id}:`, err);
+      resultado.falhas += 1;
+    }
+  }
+
+  res.json(resultado);
+}
+
 async function notificarPendentes(req, res) {
   const evento = await Evento.findByPk(req.params.id);
 
@@ -520,4 +556,5 @@ module.exports = {
   cadastrarComoAluno,
   cadastrarNoGatame,
   notificarPendentes,
+  verificarPagamentosEvento,
 };

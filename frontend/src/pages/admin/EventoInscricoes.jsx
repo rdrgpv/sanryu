@@ -99,6 +99,7 @@ export default function EventoInscricoes() {
   const [evento, setEvento] = useState(null);
   const [inscricoes, setInscricoes] = useState([]);
   const [notificando, setNotificando] = useState(false);
+  const [verificandoTodos, setVerificandoTodos] = useState(false);
   const [cadastrandoGatameId, setCadastrandoGatameId] = useState(null);
   const [academias, setAcademias] = useState([]);
   const [cadastrandoAlunoId, setCadastrandoAlunoId] = useState(null);
@@ -343,6 +344,27 @@ export default function EventoInscricoes() {
     }
   }
 
+  // Confere no Mercado Pago todas as inscrições com Pix em aberto e recarrega a lista.
+  async function handleVerificarTodos() {
+    setVerificandoTodos(true);
+    try {
+      const res = await api.post(`/admin/eventos/${id}/verificar-pagamentos`);
+      const r = res.data;
+      const partes = [`${r.verificadas} pagamento(s) verificado(s) no Mercado Pago.`];
+      partes.push(r.pagas ? `${r.pagas} confirmado(s) como pago(s).` : 'Nenhum pagamento novo.');
+      if (r.expiradas) partes.push(`${r.expiradas} expirado(s)/recusado(s).`);
+      if (r.semPixMercadoPago) partes.push(`${r.semPixMercadoPago} pendente(s) sem Pix do Mercado Pago (conferir à mão).`);
+      if (r.falhas) partes.push(`${r.falhas} não puderam ser consultados agora.`);
+      window.alert(partes.join('\n'));
+      const atualizadas = await api.get(`/admin/eventos/${id}/inscricoes`);
+      setInscricoes(atualizadas.data);
+    } catch (err) {
+      window.alert(err.response?.data?.error || 'Não foi possível verificar os pagamentos agora.');
+    } finally {
+      setVerificandoTodos(false);
+    }
+  }
+
   async function handleNotificarPendentes() {
     if (pendentes.length === 0) return;
     if (!window.confirm(`Enviar lembrete de pagamento pendente para ${pendentes.length} inscrito(s)?`)) return;
@@ -450,6 +472,18 @@ export default function EventoInscricoes() {
           <CButton color="primary" onClick={exportarCSV} disabled={inscricoes.length === 0} title="Exportar CSV">
             <CIcon icon={cilCloudDownload} />
           </CButton>
+          {!semValores && (
+            <CButton
+              color="secondary"
+              variant="outline"
+              onClick={handleVerificarTodos}
+              disabled={verificandoTodos || !inscricoes.some((i) => i.statusPagamento === 'pendente')}
+              title="Verificar no Mercado Pago todos os pagamentos em aberto"
+            >
+              <CIcon icon={cilCheckCircle} className="me-1" />
+              {verificandoTodos ? 'Verificando...' : 'Verificar pagamentos'}
+            </CButton>
+          )}
           <CButton
             color="secondary"
             variant="outline"

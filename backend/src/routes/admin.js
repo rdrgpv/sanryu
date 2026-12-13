@@ -198,6 +198,7 @@ router.delete('/eventos/:id/descontos/:descontoId', eventoController.removerDesc
 router.put('/eventos/:id/descontos/:descontoId/carteirinha', eventoController.marcarCarteirinhaDesconto);
 router.put('/inscricoes/:id', eventoController.atualizarInscricao);
 router.post('/eventos/:id/notificar-pendentes', eventoController.notificarPendentes);
+router.post('/eventos/:id/verificar-pagamentos', eventoController.verificarPagamentosEvento);
 router.post('/inscricoes/:id/verificar-pagamento', eventoController.verificarPagamento);
 router.post('/inscricoes/:id/cancelar-pagamento', eventoController.cancelarPagamento);
 router.post('/inscricoes/:id/pagamento-externo', eventoController.registrarPagamentoExterno);
