@@ -321,6 +321,13 @@
   .wrapper > .container-fluid {
     padding: var(--sanryu-space-3) !important;
   }
+
+  /* Tabelas no celular: célula em uma linha só e a tabela rola de lado (.table-responsive), em vez
+     de espremer nome/telefone em três linhas por coluna. A linha de detalhe expandida continua
+     quebrando texto normalmente. */
+  .wrapper .table-responsive > .table > tbody > tr:not(.admin-table-detalhe) > td {
+    white-space: nowrap;
+  }
 }
 
 /* Identidade: título de cada página ganha uma "assinatura" — traço curto na cor da marca embaixo,

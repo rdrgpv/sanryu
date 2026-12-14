@@ -41,7 +41,7 @@ export default function EventoFederacao() {
         <Link to={`/admin/eventos/${id}/inscricoes`} className="text-body-secondary text-decoration-none d-inline-block mb-2">
           &larr; Voltar
         </Link>
-        <div className="d-flex justify-content-between align-items-center mb-3">
+        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
           <h1 className="h3 mb-0">Federação{evento ? ` — ${evento.nome}` : ''}</h1>
           <CButton color="primary" onClick={() => window.print()} disabled={inscricoes.length === 0}>
             <CIcon icon={cilPrint} className="me-1" />

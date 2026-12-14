@@ -420,9 +420,9 @@ export default function EventoInscricoes() {
       <Link to="/admin/eventos" className="text-body-secondary text-decoration-none d-inline-block mb-2">
         &larr; Voltar
       </Link>
-      <div className="d-flex justify-content-between align-items-center mb-1">
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
         <h1 className="h3 mb-0">Inscrições{evento ? ` — ${evento.nome}` : ''}</h1>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
           {!ehTreinamento && (
           <CButton
             as={Link}

@@ -135,7 +135,7 @@ function Cabecalho({ nome }) {
         San·Ryu <span>área do aluno</span>
       </Link>
       <span className="sensei__usuario">
-        {nome}
+        <span className="sensei__nome">{nome}</span>
         <button
           type="button"
           onClick={() => {

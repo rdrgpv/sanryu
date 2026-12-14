@@ -31,9 +31,9 @@ export default function ResumoFinanceiro() {
       <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <h1 className="h3 mb-0">Financeiro</h1>
         <div className="d-flex gap-2 align-items-center">
-          <CFormInput type="date" value={periodo.inicio} onChange={(event) => setPeriodo((prev) => ({ ...prev, inicio: event.target.value }))} />
+          <CFormInput type="date" style={{ width: 150 }} value={periodo.inicio} onChange={(event) => setPeriodo((prev) => ({ ...prev, inicio: event.target.value }))} />
           <span className="text-body-secondary">até</span>
-          <CFormInput type="date" value={periodo.fim} onChange={(event) => setPeriodo((prev) => ({ ...prev, fim: event.target.value }))} />
+          <CFormInput type="date" style={{ width: 150 }} value={periodo.fim} onChange={(event) => setPeriodo((prev) => ({ ...prev, fim: event.target.value }))} />
         </div>
       </div>
 

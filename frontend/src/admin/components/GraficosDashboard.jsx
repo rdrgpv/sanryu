@@ -41,8 +41,16 @@ function escalaRedonda(maximo, divisoes = 4) {
   if (maximo <= 0) return { topo: divisoes, passo: 1 };
   const bruto = maximo / divisoes;
   const potencia = 10 ** Math.floor(Math.log10(bruto));
-  const passo = [1, 2, 2.5, 5, 10].map((fator) => fator * potencia).find((candidato) => candidato >= bruto);
+  // Passo mínimo 1: os dados são contagens ou reais inteiros — com passo 0,25 o eixo mostrava
+  // "1 1 1 0 0" (valores arredondados repetidos).
+  const passo = Math.max(1, [1, 2, 2.5, 5, 10].map((fator) => fator * potencia).find((candidato) => candidato >= bruto));
   return { topo: passo * divisoes, passo };
+}
+
+// No celular os 12 meses não cabem lado a lado: mostra um rótulo a cada N para não encavalar.
+const ESPACO_ROTULO = 34;
+function mostrarRotulo(indice, espaco) {
+  return indice % Math.max(1, Math.ceil(ESPACO_ROTULO / espaco)) === 0;
 }
 
 function compacto(valor) {
@@ -147,9 +155,11 @@ export function GraficoColunas({ dados, series, formatarValor = compacto, rotulo
                     />
                   );
                 })}
-                <text x={xBanda + larguraBanda / 2} y={ALTURA - 8} textAnchor="middle" className="viz-eixo">
-                  {rotuloMes(linha.mes)}
-                </text>
+                {mostrarRotulo(indice, larguraBanda) && (
+                  <text x={xBanda + larguraBanda / 2} y={ALTURA - 8} textAnchor="middle" className="viz-eixo">
+                    {rotuloMes(linha.mes)}
+                  </text>
+                )}
                 {/* Alvo de hover maior que a barra: a faixa inteira do mês. */}
                 <rect
                   x={xBanda}
@@ -213,11 +223,13 @@ export function GraficoLinha({ dados, chave, cor, formatarValor = compacto }) {
           ))}
           <polygon points={`${x(0)},${y(0)} ${pontos} ${x(ultimo)},${y(0)}`} fill={cor} opacity="0.1" />
           <polyline points={pontos} fill="none" stroke={cor} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-          {dados.map((linha, indice) => (
-            <text key={linha.mes} x={x(indice)} y={ALTURA - 8} textAnchor="middle" className="viz-eixo">
-              {rotuloMes(linha.mes)}
-            </text>
-          ))}
+          {dados.map((linha, indice) =>
+            mostrarRotulo(indice, passoX) ? (
+              <text key={linha.mes} x={x(indice)} y={ALTURA - 8} textAnchor="middle" className="viz-eixo">
+                {rotuloMes(linha.mes)}
+              </text>
+            ) : null,
+          )}
           <circle cx={x(ultimo)} cy={y(dados[ultimo][chave])} r="4.5" fill={cor} className="viz-anel" />
           <text x={x(ultimo) - 8} y={y(dados[ultimo][chave]) - 10} textAnchor="end" className="viz-rotulo">
             {formatarValor(dados[ultimo][chave])}
