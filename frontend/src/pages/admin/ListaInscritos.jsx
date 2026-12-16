@@ -18,6 +18,8 @@ export default function ListaInscritos() {
     });
   }, [id]);
 
+  const pagos = inscricoes.filter((inscricao) => inscricao.statusPagamento === 'pago').length;
+
   return (
     <div>
       <div className="d-print-none">
@@ -34,9 +36,12 @@ export default function ListaInscritos() {
         {inscricoes.length === 0 && <p className="text-body-secondary">Nenhuma inscrição para este evento.</p>}
       </div>
 
+      {evento && <h2 className="h5 d-none d-print-block mb-2">{evento.nome}</h2>}
+
       <CTable bordered className="bg-white">
         <CTableHead>
           <CTableRow>
+            <CTableHeaderCell style={{ width: 40 }} className="text-end">#</CTableHeaderCell>
             <CTableHeaderCell>Nome</CTableHeaderCell>
             <CTableHeaderCell>Faixa</CTableHeaderCell>
             <CTableHeaderCell>Telefone</CTableHeaderCell>
@@ -44,8 +49,9 @@ export default function ListaInscritos() {
           </CTableRow>
         </CTableHead>
         <CTableBody>
-          {inscricoes.map((inscricao) => (
+          {inscricoes.map((inscricao, indice) => (
             <CTableRow key={inscricao.id}>
+              <CTableDataCell className="text-end">{indice + 1}</CTableDataCell>
               <CTableDataCell>{inscricao.nome || '-'}</CTableDataCell>
               <CTableDataCell>{inscricao.faixa || '-'}</CTableDataCell>
               <CTableDataCell>{inscricao.telefone || '-'}</CTableDataCell>
@@ -54,6 +60,11 @@ export default function ListaInscritos() {
           ))}
         </CTableBody>
       </CTable>
+      {inscricoes.length > 0 && (
+        <p className="fw-semibold">
+          Total: {inscricoes.length} inscrito(s) · {pagos} pago(s) · {inscricoes.length - pagos} não pago(s)
+        </p>
+      )}
     </div>
   );
 }

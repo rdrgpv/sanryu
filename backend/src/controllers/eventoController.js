@@ -1,4 +1,4 @@
-const { Evento, TipoEvento, EventoAluno, Instrutor, Aluno, Faixa, Academia } = require('../models');
+const { Evento, TipoEvento, EventoAluno, EventoDesconto, Instrutor, Aluno, Faixa, Academia } = require('../models');
 const eventoDescontoService = require('../services/eventoDescontoService');
 const certificadoService = require('../services/certificadoService');
 const configService = require('../services/configService');
@@ -179,6 +179,30 @@ async function cancelarPagamento(req, res) {
     logErro('Erro ao cancelar pagamento no Mercado Pago:', err);
     res.status(502).json({ error: 'Não foi possível cancelar o pagamento agora. Tente novamente.' });
   }
+}
+
+// Exclui uma inscrição (feita por engano, duplicada, desistência). Se ainda há um Pix em aberto no
+// Mercado Pago, tenta cancelar antes — senão a pessoa poderia pagar uma inscrição que não existe
+// mais. Um valor especial aplicado nela volta a ficar livre pra uma nova inscrição.
+async function removerInscricao(req, res) {
+  const inscricao = await EventoAluno.findByPk(req.params.id);
+
+  if (!inscricao) {
+    return res.status(404).json({ error: 'Inscrição não encontrada.' });
+  }
+
+  if (inscricao.mpPaymentId && inscricao.statusPagamento === 'pendente') {
+    try {
+      await mercadoPagoService.cancelarPagamento(inscricao.mpPaymentId);
+    } catch (err) {
+      logErro('Erro ao cancelar Pix ao excluir inscrição:', err);
+      return res.status(502).json({ error: 'Não foi possível cancelar o Pix em aberto no Mercado Pago. Tente novamente.' });
+    }
+  }
+
+  await EventoDesconto.update({ eventoAlunoId: null }, { where: { eventoAlunoId: inscricao.id } });
+  await inscricao.destroy();
+  res.status(204).send();
 }
 
 const FORMAS_PAGAMENTO_EXTERNO = ['dinheiro', 'pix', 'cartao', 'transferencia', 'outro'];
@@ -552,6 +576,7 @@ module.exports = {
   atualizarInscricao,
   verificarPagamento,
   cancelarPagamento,
+  removerInscricao,
   registrarPagamentoExterno,
   cadastrarComoAluno,
   cadastrarNoGatame,

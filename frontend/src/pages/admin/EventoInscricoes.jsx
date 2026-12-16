@@ -34,6 +34,7 @@ import {
   cilQrCode,
   cilOptions,
   cilMoney,
+  cilTrash,
 } from '@coreui/icons';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -201,6 +202,24 @@ export default function EventoInscricoes() {
       window.alert(err.response?.data?.error || 'Não foi possível cancelar o pagamento agora.');
     } finally {
       setCancelandoPagamentoId(null);
+    }
+  }
+
+  // Exclusão: o backend cancela antes o Pix em aberto no Mercado Pago, se houver. Inscrição paga
+  // pede confirmação reforçada, porque o valor recebido some da conta do evento.
+  async function excluirInscricao(inscricao) {
+    const quem = inscricao.nome || inscricao.email;
+    const aviso =
+      inscricao.statusPagamento === 'pago'
+        ? `A inscrição de ${quem} está PAGA. Excluir mesmo assim? O valor deixa de contar no total do evento e o reembolso (se houver) é feito por fora.`
+        : `Excluir a inscrição de ${quem}?${inscricao.mpPaymentId && inscricao.statusPagamento === 'pendente' ? ' O Pix em aberto será cancelado.' : ''}`;
+    if (!window.confirm(aviso)) return;
+
+    try {
+      await api.delete(`/admin/inscricoes/${inscricao.id}`);
+      setInscricoes((prev) => prev.filter((item) => item.id !== inscricao.id));
+    } catch (err) {
+      window.alert(err.response?.data?.error || 'Não foi possível excluir a inscrição agora.');
     }
   }
 
@@ -724,7 +743,9 @@ export default function EventoInscricoes() {
               const podeRegistrarPagamento = podeVerDescontos && inscricao.statusPagamento !== 'pago';
               const podeCadastrarAluno = !inscricao.alunoId;
               const podeCadastrarGatame = inscricao.origemDados !== 'gatame' && !inscricao.cadastradoNoGatame;
-              const temAcoesExtras = podeVerificar || podeCancelar || podeRegistrarPagamento || podeCadastrarAluno || podeCadastrarGatame;
+              const podeExcluir = podeVerDescontos;
+              const temAcoesExtras =
+                podeVerificar || podeCancelar || podeRegistrarPagamento || podeCadastrarAluno || podeCadastrarGatame || podeExcluir;
 
               return (
                 <div className="d-flex flex-column gap-1 align-items-start">
@@ -779,6 +800,12 @@ export default function EventoInscricoes() {
                             >
                               <CIcon icon={cilPeople} className="me-2" />
                               {cadastrandoGatameId === inscricao.id ? 'Cadastrando...' : 'Cadastrar no Gatame'}
+                            </CDropdownItem>
+                          )}
+                          {podeExcluir && (
+                            <CDropdownItem role="button" className="text-danger" onClick={() => excluirInscricao(inscricao)}>
+                              <CIcon icon={cilTrash} className="me-2" />
+                              Excluir inscrição
                             </CDropdownItem>
                           )}
                         </CDropdownMenu>
